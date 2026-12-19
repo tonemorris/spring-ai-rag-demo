@@ -1,0 +1,5 @@
+Retrieval Augmented Generation, or RAG, grounds a language model answer in external documents. Instead of relying only on model training data, the application retrieves relevant passages and includes them in the prompt.
+
+A typical RAG flow has two phases. During ingestion, documents are split into chunks, embedded, and written to a vector store. During retrieval, the user question is embedded, similar documents are found, and the resulting context is injected into the prompt before the chat model generates an answer.
+
+QuestionAnswerAdvisor in Spring AI implements this retrieval flow for ChatClient. It performs a similarity search, adds the retrieved documents to the prompt context, and records them in the response metadata under qa_retrieved_documents.
