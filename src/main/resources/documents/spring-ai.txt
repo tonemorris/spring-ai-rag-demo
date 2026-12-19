@@ -1,4 +1,4 @@
-Spring AI is an application framework for AI engineering. It provides portable abstractions across model providers and vector stores so the same Java code can work with OpenAI, Ollama, and other integrations.
+Spring AI is an application framework for AI engineering. It provides portable abstractions across model providers and vector stores so the same Java code can work with local models through Ollama or with hosted providers.
 
 A ChatClient is the high-level API for calling a chat model. It supports system and user messages, prompt templates, structured output, tools, advisors, and streaming responses.
 

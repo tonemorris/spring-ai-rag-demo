@@ -16,15 +16,12 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import com.example.rag.rag.RagService;
-import com.fasterxml.jackson.databind.ObjectMapper;
 
 class RagControllerTest {
 
 	private final RagService ragService = mock(RagService.class);
 
 	private final MockMvc mockMvc = MockMvcBuilders.standaloneSetup(new RagController(this.ragService)).build();
-
-	private final ObjectMapper objectMapper = new ObjectMapper();
 
 	@Test
 	void askEndpointReturnsAnswer() throws Exception {
@@ -33,7 +30,7 @@ class RagControllerTest {
 
 		this.mockMvc.perform(post("/api/rag/ask")
 			.contentType(MediaType.APPLICATION_JSON)
-			.content(this.objectMapper.writeValueAsString(new AnswerRequest("What is RAG?"))))
+			.content("{\"question\":\"What is RAG?\"}"))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.answer").value("Grounded answer"))
 			.andExpect(jsonPath("$.sources[0].source").value("rag.txt"));
@@ -48,7 +45,7 @@ class RagControllerTest {
 
 		this.mockMvc.perform(post("/api/rag/documents")
 			.contentType(MediaType.APPLICATION_JSON)
-			.content(this.objectMapper.writeValueAsString(new AddDocumentRequest("notes.txt", "Hello world"))))
+			.content("{\"source\":\"notes.txt\",\"text\":\"Hello world\"}"))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.id").value("doc:1"))
 			.andExpect(jsonPath("$.source").value("notes.txt"))

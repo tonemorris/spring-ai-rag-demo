@@ -1,13 +1,13 @@
 # Spring AI RAG Demo
 
-A small Spring Boot application showing Retrieval Augmented Generation (RAG) with Spring AI and an OpenAI model. The app embeds text documents into an in-memory vector store, retrieves relevant context for each question, and asks the chat model to answer using only that context.
+A small Spring Boot application showing Retrieval Augmented Generation (RAG) with Spring AI and a local Ollama LLM. The app embeds text documents into an in-memory vector store, retrieves relevant context for each question, and asks the chat model to answer using only that context.
 
 ## Stack
 
 - Java 17
 - Spring Boot 4.2.1
 - Spring AI 2.1.1
-- OpenAI chat and embedding models
+- Ollama chat and embedding models (local)
 - `SimpleVectorStore` for a zero-setup in-memory vector database
 
 ## How it works
@@ -19,20 +19,34 @@ A small Spring Boot application showing Retrieval Augmented Generation (RAG) wit
 
 `POST /api/rag/documents` adds a document to the store at runtime. Because the store is in memory, runtime additions and the seeded documents are reset when the application restarts.
 
-## Configuration
+## Prerequisites
 
-Set your API key before starting the app. `.env.example` lists all supported variables.
+Install and run [Ollama](https://ollama.com), then pull the models used by default:
 
 ```shell
-export OPENAI_API_KEY=your-key-here
+ollama pull llama3.2
+ollama pull nomic-embed-text
+```
+
+The app expects Ollama at `http://localhost:11434` by default.
+
+## Configuration
+
+`.env.example` lists all supported variables. You can override them in your shell:
+
+```shell
+export OLLAMA_BASE_URL=http://localhost:11434
+export OLLAMA_CHAT_MODEL=llama3.2
+export OLLAMA_EMBEDDING_MODEL=nomic-embed-text
 ```
 
 Optional environment variables:
 
 | Variable | Default | Description |
 | --- | --- | --- |
-| `OPENAI_CHAT_MODEL` | `gpt-4o-mini` | Chat model used to generate answers |
-| `OPENAI_EMBEDDING_MODEL` | `text-embedding-3-small` | Model used to embed documents and questions |
+| `OLLAMA_BASE_URL` | `http://localhost:11434` | Base URL of the local Ollama server |
+| `OLLAMA_CHAT_MODEL` | `llama3.2` | Ollama chat model used to generate answers |
+| `OLLAMA_EMBEDDING_MODEL` | `nomic-embed-text` | Ollama model used to embed documents and questions |
 | `RAG_TOP_K` | `4` | Maximum number of documents retrieved per question |
 | `RAG_SIMILARITY_THRESHOLD` | `0.3` | Minimum similarity score for retrieved documents |
 | `RAG_SEED_DOCUMENTS` | `true` | Whether to load classpath documents at startup |
