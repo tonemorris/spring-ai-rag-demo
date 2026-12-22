@@ -77,7 +77,7 @@ public class RagService {
 			throw new IllegalArgumentException("source and text must not be blank");
 		}
 
-		String id = "doc:" + UUID.randomUUID();
+		String id = UUID.randomUUID().toString();
 		this.vectorStore.add(List.of(Document.builder()
 			.id(id)
 			.text(text)

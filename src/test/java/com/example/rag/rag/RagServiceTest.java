@@ -65,7 +65,7 @@ class RagServiceTest {
 
 		assertThat(result.source()).isEqualTo("notes.txt");
 		assertThat(result.characters()).isEqualTo(34);
-		assertThat(result.id()).startsWith("doc:");
+		assertThat(result.id()).matches("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
 
 		@SuppressWarnings("unchecked")
 		ArgumentCaptor<List<Document>> captor = ArgumentCaptor.forClass(List.class);

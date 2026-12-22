@@ -5,6 +5,7 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 
 import org.springframework.ai.document.Document;
 import org.springframework.ai.vectorstore.VectorStore;
@@ -59,7 +60,7 @@ public class DocumentSeeder implements ApplicationRunner {
 		try (InputStream inputStream = resource.getInputStream()) {
 			String text = StreamUtils.copyToString(inputStream, StandardCharsets.UTF_8);
 			return Document.builder()
-				.id("seed:" + filename)
+				.id(UUID.nameUUIDFromBytes(("seed:" + filename).getBytes(StandardCharsets.UTF_8)).toString())
 				.text(text)
 				.metadata("source", filename)
 				.metadata("kind", "seed")
