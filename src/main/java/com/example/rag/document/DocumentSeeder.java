@@ -44,6 +44,8 @@ public class DocumentSeeder implements ApplicationRunner {
 		}
 
 		if (!documents.isEmpty()) {
+			// Remove any previously seeded copies so restarts remain idempotent.
+			this.vectorStore.delete(documents.stream().map(Document::getId).toList());
 			this.vectorStore.add(documents);
 		}
 	}

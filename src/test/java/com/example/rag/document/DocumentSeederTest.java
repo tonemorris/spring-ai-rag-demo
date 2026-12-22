@@ -23,13 +23,19 @@ class DocumentSeederTest {
 		new DocumentSeeder(vectorStore, properties).run(null);
 
 		@SuppressWarnings("unchecked")
-		ArgumentCaptor<List<Document>> captor = ArgumentCaptor.forClass(List.class);
-		verify(vectorStore).add(captor.capture());
+		ArgumentCaptor<List<String>> deleteCaptor = ArgumentCaptor.forClass(List.class);
+		verify(vectorStore).delete(deleteCaptor.capture());
+		assertThat(deleteCaptor.getValue())
+			.containsExactlyInAnyOrder("seed:rag.txt", "seed:spring-ai.txt", "seed:this-project.txt");
 
-		assertThat(captor.getValue())
+		@SuppressWarnings("unchecked")
+		ArgumentCaptor<List<Document>> addCaptor = ArgumentCaptor.forClass(List.class);
+		verify(vectorStore).add(addCaptor.capture());
+
+		assertThat(addCaptor.getValue())
 			.extracting(Document::getId)
 			.containsExactlyInAnyOrder("seed:rag.txt", "seed:spring-ai.txt", "seed:this-project.txt");
-		assertThat(captor.getValue()).allSatisfy(document -> {
+		assertThat(addCaptor.getValue()).allSatisfy(document -> {
 			assertThat(document.getText()).isNotBlank();
 			assertThat(document.getMetadata()).containsEntry("kind", "seed");
 			assertThat(document.getMetadata().get("source")).isEqualTo(document.getId().substring(5));
