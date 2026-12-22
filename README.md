@@ -30,7 +30,14 @@ ollama pull nomic-embed-text
 
 The app expects Ollama at `http://localhost:11434` by default.
 
-2. Run PostgreSQL with the `pgvector` extension. The easiest local option is the official pgvector image:
+2. Run PostgreSQL with the `pgvector` extension. The easiest local option is the included Docker Compose config (or the equivalent `docker run` command):
+
+```shell
+docker compose up -d
+```
+
+<details>
+<summary>Equivalent docker run</summary>
 
 ```shell
 docker run --name rag-pgvector \
@@ -40,6 +47,7 @@ docker run --name rag-pgvector \
   -p 5432:5432 \
   -d pgvector/pgvector:pg16
 ```
+</details>
 
 The app is configured to initialize the vector store schema automatically (`spring.ai.vectorstore.pgvector.initialize-schema=true`).
 
