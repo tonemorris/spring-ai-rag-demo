@@ -6,7 +6,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 
 @ConfigurationProperties(prefix = "rag")
 public record RagProperties(int topK, double similarityThreshold, List<String> documents, List<String> pdfDocuments,
-		boolean seedDocuments) {
+		List<String> excelDocuments, boolean seedDocuments) {
 
 	public RagProperties {
 		if (topK <= 0) {
@@ -17,6 +17,7 @@ public record RagProperties(int topK, double similarityThreshold, List<String> d
 		}
 		documents = documents == null ? List.of() : List.copyOf(documents);
 		pdfDocuments = pdfDocuments == null ? List.of() : List.copyOf(pdfDocuments);
+		excelDocuments = excelDocuments == null ? List.of() : List.copyOf(excelDocuments);
 	}
 
 }
