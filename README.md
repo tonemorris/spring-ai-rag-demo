@@ -12,7 +12,7 @@ A small Spring Boot application showing Retrieval Augmented Generation (RAG) wit
 
 ## How it works
 
-1. At startup, `DocumentSeeder` reads files from `src/main/resources/documents`, embeds them with the configured embedding model, and writes them to `PgVectorStore` (backed by PostgreSQL). Existing seeded IDs are removed before insert so restarts are idempotent.
+1. At startup, `DocumentSeeder` reads files from `src/main/resources/documents`, embeds them with the configured embedding model, and writes them to `PgVectorStore` (backed by PostgreSQL). Plain text files (`*.txt`) are loaded as whole documents, and small PDFs (`*.pdf`) are read with Spring AI's `PagePdfDocumentReader` (one document per page). Existing seeded IDs are removed before insert so restarts are idempotent.
 2. `POST /api/rag/ask` sends the question through a `ChatClient` configured with `QuestionAnswerAdvisor`.
 3. The advisor performs a similarity search in pgvector, injects the matching documents into the prompt, and adds them to the response metadata.
 4. The endpoint returns the generated answer along with the source excerpts that grounded it.
@@ -84,6 +84,8 @@ Key environment variables:
 | `RAG_SIMILARITY_THRESHOLD` | `0.3` | Minimum similarity score for retrieved documents |
 | `RAG_SEED_DOCUMENTS` | `true` | Whether to load classpath documents at startup |
 
+The default seed locations are `classpath:documents/*.txt` and `classpath:documents/*.pdf` (configurable via `rag.documents[...]` / `rag.pdf-documents[...]`). For learning, drop a small PDF into `src/main/resources/documents/` and restart the app.
+
 > Note: if you change the embedding model or `PGVECTOR_DIMENSIONS`, recreate the vector table (or point to a new table) so stored embedding dimensions match.
 
 ## Run
@@ -149,6 +151,7 @@ src/main/java/com/example/rag
 └── rag          # RAG service used by the controller
 
 src/main/resources/documents
+├── pdf-loading.pdf
 ├── rag.txt
 ├── spring-ai.txt
 └── this-project.txt
