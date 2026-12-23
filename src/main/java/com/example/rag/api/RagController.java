@@ -1,5 +1,7 @@
 package com.example.rag.api;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -13,6 +15,8 @@ import com.example.rag.rag.RagService;
 @RequestMapping("/api/rag")
 public class RagController {
 
+	private static final Logger logger = LoggerFactory.getLogger(RagController.class);
+
 	private final RagService ragService;
 
 	public RagController(RagService ragService) {
@@ -22,7 +26,9 @@ public class RagController {
 	@PostMapping("/ask")
 	public AnswerResponse answer(@RequestBody AnswerRequest request) {
 		try {
-			return this.ragService.answer(request.question());
+			AnswerResponse response = this.ragService.answer(request.question());
+			logger.info("Generated RAG answer: {}", response.answer());
+			return response;
 		}
 		catch (IllegalArgumentException ex) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, ex.getMessage());
