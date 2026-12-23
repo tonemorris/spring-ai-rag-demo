@@ -12,6 +12,7 @@ import org.springframework.ai.document.Document;
 import org.springframework.ai.reader.ExtractedTextFormatter;
 import org.springframework.ai.reader.pdf.PagePdfDocumentReader;
 import org.springframework.ai.reader.pdf.config.PdfDocumentReaderConfig;
+import org.springframework.ai.reader.tika.TikaDocumentReader;
 import org.springframework.ai.vectorstore.VectorStore;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
@@ -45,6 +46,7 @@ public class DocumentSeeder implements ApplicationRunner {
 		List<Document> documents = new ArrayList<>();
 		documents.addAll(loadTextDocuments());
 		documents.addAll(loadPdfDocuments());
+		documents.addAll(loadExcelDocuments());
 
 		if (!documents.isEmpty()) {
 			// Remove any previously seeded copies so restarts remain idempotent.
@@ -57,7 +59,7 @@ public class DocumentSeeder implements ApplicationRunner {
 		List<Document> documents = new ArrayList<>();
 		for (String location : this.properties.documents()) {
 			for (Resource resource : this.resourcePatternResolver.getResources(location)) {
-				if (isPdf(resource)) {
+				if (isPdf(resource) || isExcel(resource)) {
 					continue;
 				}
 				documents.add(toTextDocument(resource));
@@ -71,6 +73,16 @@ public class DocumentSeeder implements ApplicationRunner {
 		for (String location : this.properties.pdfDocuments()) {
 			for (Resource resource : this.resourcePatternResolver.getResources(location)) {
 				documents.addAll(toPdfDocuments(resource));
+			}
+		}
+		return documents;
+	}
+
+	private List<Document> loadExcelDocuments() throws IOException {
+		List<Document> documents = new ArrayList<>();
+		for (String location : this.properties.excelDocuments()) {
+			for (Resource resource : this.resourcePatternResolver.getResources(location)) {
+				documents.addAll(toExcelDocuments(resource));
 			}
 		}
 		return documents;
@@ -95,7 +107,7 @@ public class DocumentSeeder implements ApplicationRunner {
 			}
 			int pageNumber = i + 1;
 			documents.add(Document.builder()
-				.id(seedId(filename, pageNumber))
+				.id(seedId(filename, "page", pageNumber))
 				.text(page.getText())
 				.metadata("source", filename)
 				.metadata("kind", "seed")
@@ -106,12 +118,34 @@ public class DocumentSeeder implements ApplicationRunner {
 		return documents;
 	}
 
+	private List<Document> toExcelDocuments(Resource resource) {
+		String filename = requireFilename(resource);
+		List<Document> parsed = new TikaDocumentReader(resource).get();
+		List<Document> documents = new ArrayList<>();
+		for (int i = 0; i < parsed.size(); i++) {
+			Document document = parsed.get(i);
+			if (!StringUtils.hasText(document.getText())) {
+				continue;
+			}
+			int part = i + 1;
+			documents.add(Document.builder()
+				.id(seedId(filename, "part", part))
+				.text(document.getText())
+				.metadata("source", filename)
+				.metadata("kind", "seed")
+				.metadata("type", "excel")
+				.metadata("part_number", part)
+				.build());
+		}
+		return documents;
+	}
+
 	private Document toTextDocument(Resource resource) throws IOException {
 		String filename = requireFilename(resource);
 		try (InputStream inputStream = resource.getInputStream()) {
 			String text = StreamUtils.copyToString(inputStream, StandardCharsets.UTF_8);
 			return Document.builder()
-				.id(seedId(filename, null))
+				.id(seedId(filename, null, null))
 				.text(text)
 				.metadata("source", filename)
 				.metadata("kind", "seed")
@@ -133,8 +167,17 @@ public class DocumentSeeder implements ApplicationRunner {
 		return filename != null && filename.toLowerCase(Locale.ROOT).endsWith(".pdf");
 	}
 
-	static String seedId(String filename, Integer pageNumber) {
-		String seed = pageNumber == null ? "seed:" + filename : "seed:" + filename + ":page:" + pageNumber;
+	private boolean isExcel(Resource resource) {
+		String filename = resource.getFilename();
+		if (filename == null) {
+			return false;
+		}
+		String lower = filename.toLowerCase(Locale.ROOT);
+		return lower.endsWith(".xlsx") || lower.endsWith(".xls");
+	}
+
+	static String seedId(String filename, String partType, Integer partNumber) {
+		String seed = partType == null ? "seed:" + filename : "seed:" + filename + ":" + partType + ":" + partNumber;
 		return UUID.nameUUIDFromBytes(seed.getBytes(StandardCharsets.UTF_8)).toString();
 	}
 
