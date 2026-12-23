@@ -90,9 +90,23 @@ The default seed locations are `classpath:documents/*.txt`, `classpath:documents
 
 ## Run
 
+Start the backend:
+
 ```shell
 ./mvnw spring-boot:run
 ```
+
+### React chat frontend (optional)
+
+A small React chat UI lives in `frontend/` and posts questions to `POST /api/rag/ask` (so you don't need Postman).
+
+```shell
+cd frontend
+npm install
+npm run dev
+```
+
+Open http://localhost:5173. The Vite dev server proxies `/api` to `http://localhost:8080`, so keep the Spring Boot app running.
 
 Run the tests (no live model or database calls required):
 
