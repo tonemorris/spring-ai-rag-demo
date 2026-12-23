@@ -1,0 +1,5 @@
+An FDE is a hybrid professional: one-third senior systems developer, one-third solutions architect, and one-third management consultant.
+
+The Dev layer represents the product developed by the engineering teams at corporate headquarters. It is designed to be highly generic, domain-agnostic, and configurable. It consists of the core computation engines, user interfaces, security models, and standard data schemas. * Rule: The Dev layer must never contain client-specific logic, hardcoded client schemas, or custom adapters for a single customer's legacy systems. If a feature is needed by a client, it must be designed generically and controlled via feature flags or configurations.
+
+QuestionAnswerAdvisor in Spring AI implements this retrieval flow for ChatClient. It performs a similarity search, adds the retrieved documents to the prompt context, and records them in the response metadata under qa_retrieved_documents.
