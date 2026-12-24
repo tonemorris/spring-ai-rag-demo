@@ -85,7 +85,7 @@ export default function App() {
         <div className="header-row">
           <div>
             <p className="eyebrow">Spring AI + pgvector</p>
-            <h1>RAG Chat</h1>
+            <h1>Morris AI Chat</h1>
           </div>
           <button
             type="button"
