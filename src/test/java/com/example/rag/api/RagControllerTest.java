@@ -24,18 +24,35 @@ class RagControllerTest {
 	private final MockMvc mockMvc = MockMvcBuilders.standaloneSetup(new RagController(this.ragService)).build();
 
 	@Test
-	void askEndpointReturnsAnswer() throws Exception {
-		when(this.ragService.answer("What is RAG?"))
-			.thenReturn(new AnswerResponse("Grounded answer", List.of(new Source("rag.txt", "RAG context", 0.9))));
+	void askEndpointReturnsAnswerWithWebEnabledByDefault() throws Exception {
+		when(this.ragService.answer("What is RAG?", true)).thenReturn(new AnswerResponse("Grounded answer",
+				List.of(new Source("rag.txt", "RAG context", 0.9),
+						new Source("Spring AI", "Hybrid docs", null, "https://docs.spring.io/spring-ai", "web"))));
 
 		this.mockMvc.perform(post("/api/rag/ask")
 			.contentType(MediaType.APPLICATION_JSON)
 			.content("{\"question\":\"What is RAG?\"}"))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.answer").value("Grounded answer"))
-			.andExpect(jsonPath("$.sources[0].source").value("rag.txt"));
+			.andExpect(jsonPath("$.sources[0].source").value("rag.txt"))
+			.andExpect(jsonPath("$.sources[1].type").value("web"))
+			.andExpect(jsonPath("$.sources[1].url").value("https://docs.spring.io/spring-ai"));
 
-		verify(this.ragService).answer("What is RAG?");
+		verify(this.ragService).answer("What is RAG?", true);
+	}
+
+	@Test
+	void askEndpointCanDisableWebAccess() throws Exception {
+		when(this.ragService.answer("Local question?", false))
+			.thenReturn(new AnswerResponse("Local answer", List.of()));
+
+		this.mockMvc.perform(post("/api/rag/ask")
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("{\"question\":\"Local question?\",\"webAccess\":false}"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.answer").value("Local answer"));
+
+		verify(this.ragService).answer("Local question?", false);
 	}
 
 	@Test

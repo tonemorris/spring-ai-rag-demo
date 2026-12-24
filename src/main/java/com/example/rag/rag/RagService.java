@@ -1,7 +1,10 @@
 package com.example.rag.rag;
 
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 
 import org.springframework.ai.chat.client.ChatClient;
@@ -9,41 +12,79 @@ import org.springframework.ai.chat.client.advisor.vectorstore.QuestionAnswerAdvi
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.document.Document;
 import org.springframework.ai.vectorstore.VectorStore;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
 import com.example.rag.api.AddDocumentResponse;
 import com.example.rag.api.AnswerResponse;
 import com.example.rag.api.Source;
+import com.example.rag.web.WebResearchPipeline;
+import com.example.rag.web.WebSearchProperties;
+import com.example.rag.web.WebSource;
 
 @Service
 public class RagService {
+
+	private static final String OFFLINE_SYSTEM_PROMPT = """
+			Internet access is disabled for this question and no internet research results are provided.
+			Answer using only the local document context provided below. Never claim to have
+			searched the web or cite web pages. If the local context does not contain the answer,
+			say "I don't know".
+			""";
 
 	private final ChatClient chatClient;
 
 	private final VectorStore vectorStore;
 
-	public RagService(ChatClient chatClient, VectorStore vectorStore) {
+	private final ObjectProvider<WebResearchPipeline> webPipelineProvider;
+
+	private final WebSearchProperties webProperties;
+
+	public RagService(ChatClient chatClient, VectorStore vectorStore,
+			ObjectProvider<WebResearchPipeline> webPipelineProvider, WebSearchProperties webProperties) {
 		this.chatClient = chatClient;
 		this.vectorStore = vectorStore;
+		this.webPipelineProvider = webPipelineProvider;
+		this.webProperties = webProperties;
 	}
 
 	public AnswerResponse answer(String question) {
+		return answer(question, true);
+	}
+
+	public AnswerResponse answer(String question, boolean webAccess) {
 		if (!StringUtils.hasText(question)) {
 			throw new IllegalArgumentException("question must not be blank");
 		}
 
-		ChatResponse response = this.chatClient.prompt()
-			.user(question)
-			.call()
-			.chatResponse();
+		WebResearchPipeline.WebResearchResult research = webAccess && this.webProperties.enabled()
+				? this.webPipelineProvider.getIfAvailable().research(question) : null;
+		String promptQuestion = research != null && StringUtils.hasText(research.augmentedQuestion())
+				? research.augmentedQuestion() : question;
+
+		ChatClient.ChatClientRequestSpec request = this.chatClient.prompt().user(promptQuestion);
+		if (research == null) {
+			request.system(OFFLINE_SYSTEM_PROMPT);
+		}
+
+		ChatResponse response = request.call().chatResponse();
 
 		if (response == null || response.getResult() == null) {
 			throw new IllegalStateException("The chat model returned an empty response");
 		}
 
 		String answer = Objects.requireNonNullElse(response.getResult().getOutput().getText(), "");
-		return new AnswerResponse(answer, toSources(response));
+		List<Source> sources = new ArrayList<>(toSources(response));
+		Set<String> seenUrls = new HashSet<>();
+		if (research != null) {
+			for (WebSource webSource : research.sources()) {
+				if (seenUrls.add(webSource.url())) {
+					sources.add(new Source(webSource.name(), excerpt(webSource.excerpt()), null, webSource.url(), "web"));
+				}
+			}
+		}
+		return new AnswerResponse(answer, sources);
 	}
 
 	private List<Source> toSources(ChatResponse response) {
