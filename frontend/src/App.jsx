@@ -18,13 +18,22 @@ function initialTheme() {
   return document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light'
 }
 
+function createSessionId() {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID()
+  }
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
+}
+
 export default function App() {
   const [messages, setMessages] = useState(initialMessages)
   const [question, setQuestion] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [theme, setTheme] = useState(initialTheme)
+  const [sessionId, setSessionId] = useState(createSessionId)
   const endRef = useRef(null)
+  const requestRef = useRef(null)
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme
@@ -35,6 +44,8 @@ export default function App() {
     }
   }, [theme])
 
+  useEffect(() => () => requestRef.current?.abort(), [])
+
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: 'smooth' })
   }, [messages, loading])
@@ -43,6 +54,9 @@ export default function App() {
     e.preventDefault()
     const trimmed = question.trim()
     if (!trimmed || loading) return
+
+    const controller = new AbortController()
+    requestRef.current = controller
 
     setError('')
     setQuestion('')
@@ -54,6 +68,7 @@ export default function App() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ question: trimmed }),
+        signal: controller.signal,
       })
 
       const payload = await response.json().catch(() => null)
@@ -71,10 +86,24 @@ export default function App() {
         },
       ])
     } catch (err) {
+      if (requestRef.current !== controller || err?.name === 'AbortError') return
       setError(err instanceof Error ? err.message : 'Something went wrong')
     } finally {
-      setLoading(false)
+      if (requestRef.current === controller) {
+        requestRef.current = null
+        setLoading(false)
+      }
     }
+  }
+
+  function startNewSession() {
+    requestRef.current?.abort()
+    requestRef.current = null
+    setMessages(initialMessages)
+    setQuestion('')
+    setError('')
+    setLoading(false)
+    setSessionId(createSessionId())
   }
 
   const nextTheme = theme === 'dark' ? 'light' : 'dark'
@@ -87,16 +116,26 @@ export default function App() {
             <p className="eyebrow">Spring AI + pgvector</p>
             <h1>Morris AI Chat</h1>
           </div>
-          <button
-            type="button"
-            className="theme-toggle"
-            onClick={() => setTheme(nextTheme)}
-            aria-label={`Switch to ${nextTheme} mode`}
-            aria-pressed={theme === 'dark'}
-            title={`Switch to ${nextTheme} mode`}
-          >
-            {theme === 'dark' ? '☀ Light mode' : '☾ Dark mode'}
-          </button>
+          <div className="header-actions">
+            <button
+              type="button"
+              className="header-button"
+              onClick={startNewSession}
+              title="Clear the conversation and start a new session"
+            >
+              + New session
+            </button>
+            <button
+              type="button"
+              className="header-button"
+              onClick={() => setTheme(nextTheme)}
+              aria-label={`Switch to ${nextTheme} mode`}
+              aria-pressed={theme === 'dark'}
+              title={`Switch to ${nextTheme} mode`}
+            >
+              {theme === 'dark' ? '☀ Light mode' : '☾ Dark mode'}
+            </button>
+          </div>
         </div>
         <p className="subhead">
           A small React frontend for the local RAG demo. Start the Spring Boot API, then ask a question.
@@ -160,6 +199,7 @@ export default function App() {
         </div>
         <div className="composer-meta">
           <span>Enter to send, Shift+Enter for a new line.</span>
+          <span className="session-id" title={`Session ${sessionId}`}>Session {sessionId.slice(0, 8)}</span>
           {error && <span className="error" role="alert">{error}</span>}
         </div>
       </form>
