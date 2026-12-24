@@ -12,12 +12,28 @@ function normalizeSources(sources) {
   return sources.filter((s) => s && typeof s.source === 'string')
 }
 
+const THEME_STORAGE_KEY = 'rag-chat-theme'
+
+function initialTheme() {
+  return document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light'
+}
+
 export default function App() {
   const [messages, setMessages] = useState(initialMessages)
   const [question, setQuestion] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+  const [theme, setTheme] = useState(initialTheme)
   const endRef = useRef(null)
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme
+    try {
+      localStorage.setItem(THEME_STORAGE_KEY, theme)
+    } catch {
+      // Ignore storage errors (e.g. private browsing).
+    }
+  }, [theme])
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: 'smooth' })
@@ -61,11 +77,27 @@ export default function App() {
     }
   }
 
+  const nextTheme = theme === 'dark' ? 'light' : 'dark'
+
   return (
     <div className="app">
       <header className="header">
-        <p className="eyebrow">Spring AI + pgvector</p>
-        <h1>RAG Chat</h1>
+        <div className="header-row">
+          <div>
+            <p className="eyebrow">Spring AI + pgvector</p>
+            <h1>RAG Chat</h1>
+          </div>
+          <button
+            type="button"
+            className="theme-toggle"
+            onClick={() => setTheme(nextTheme)}
+            aria-label={`Switch to ${nextTheme} mode`}
+            aria-pressed={theme === 'dark'}
+            title={`Switch to ${nextTheme} mode`}
+          >
+            {theme === 'dark' ? '☀ Light mode' : '☾ Dark mode'}
+          </button>
+        </div>
         <p className="subhead">
           A small React frontend for the local RAG demo. Start the Spring Boot API, then ask a question.
         </p>
