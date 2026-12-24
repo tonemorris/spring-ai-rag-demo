@@ -56,7 +56,7 @@ public class WebPageFetcher {
 					MediaType contentType = clientResponse.getHeaders().getContentType();
 					Charset charset = contentType != null && contentType.getCharset() != null
 							? contentType.getCharset() : StandardCharsets.UTF_8;
-					int maxBytes = (int) Math.min(this.properties.maxPageCharacters() * 4L, 512 * 1024L);
+					int maxBytes = 2 * 1024 * 1024;
 					String body;
 					try (InputStream inputStream = clientResponse.getBody()) {
 						body = inputStream == null ? "" : new String(inputStream.readNBytes(maxBytes), charset);
