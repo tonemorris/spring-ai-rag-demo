@@ -18,8 +18,8 @@ class DocumentSeederTest {
 	@Test
 	void loadsClasspathTextPdfAndExcelDocumentsIntoVectorStore() throws Exception {
 		VectorStore vectorStore = mock(VectorStore.class);
-		RagProperties properties = new RagProperties(4, 0.3, List.of("classpath:documents/*.txt"),
-				List.of("classpath:documents/*.pdf"), List.of("classpath:documents/*.xlsx"), 600, 100, true);
+		RagProperties properties = new RagProperties(4, 0.3, List.of("classpath:documents/rag.txt", "classpath:documents/spring-ai.txt", "classpath:documents/this-project.txt"),
+				List.of("classpath:documents/pdf-loading.pdf"), List.of("classpath:documents/monthly-bills.xlsx"), 600, 100, true);
 
 		new DocumentSeeder(vectorStore, properties).run(null);
 
