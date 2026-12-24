@@ -13,6 +13,7 @@ import org.springframework.ai.reader.ExtractedTextFormatter;
 import org.springframework.ai.reader.pdf.PagePdfDocumentReader;
 import org.springframework.ai.reader.pdf.config.PdfDocumentReaderConfig;
 import org.springframework.ai.reader.tika.TikaDocumentReader;
+import org.springframework.ai.transformer.splitter.TokenTextSplitter;
 import org.springframework.ai.vectorstore.VectorStore;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
@@ -43,16 +44,41 @@ public class DocumentSeeder implements ApplicationRunner {
 
 	@Override
 	public void run(ApplicationArguments args) throws IOException {
-		List<Document> documents = new ArrayList<>();
-		documents.addAll(loadTextDocuments());
-		documents.addAll(loadPdfDocuments());
-		documents.addAll(loadExcelDocuments());
+		List<Document> sourceDocuments = new ArrayList<>();
+		sourceDocuments.addAll(loadTextDocuments());
+		sourceDocuments.addAll(loadPdfDocuments());
+		sourceDocuments.addAll(loadExcelDocuments());
 
-		if (!documents.isEmpty()) {
-			// Remove any previously seeded copies so restarts remain idempotent.
-			this.vectorStore.delete(documents.stream().map(Document::getId).toList());
-			this.vectorStore.add(documents);
+		if (sourceDocuments.isEmpty()) {
+			return;
 		}
+
+		TokenTextSplitter splitter = TokenTextSplitter.builder()
+			.withChunkSize(this.properties.chunkSize())
+			.withChunkOverlap(this.properties.chunkOverlap())
+			.build();
+
+		List<Document> chunks = new ArrayList<>();
+		for (Document chunk : splitter.split(sourceDocuments)) {
+			int chunkIndex = ((Number) chunk.getMetadata().get("chunk_index")).intValue();
+			String parentId = String.valueOf(chunk.getMetadata().get("parent_document_id"));
+			chunks.add(Document.builder()
+				.id(chunkSeedId(parentId, chunkIndex))
+				.text(chunk.getText())
+				.metadata(chunk.getMetadata())
+				.build());
+		}
+
+		if (chunks.isEmpty()) {
+			return;
+		}
+
+		// Remove previously seeded parent documents and chunks so restarts remain idempotent.
+		List<String> idsToDelete = new ArrayList<>();
+		sourceDocuments.stream().map(Document::getId).forEach(idsToDelete::add);
+		chunks.stream().map(Document::getId).forEach(idsToDelete::add);
+		this.vectorStore.delete(idsToDelete);
+		this.vectorStore.add(chunks);
 	}
 
 	private List<Document> loadTextDocuments() throws IOException {
@@ -179,6 +205,10 @@ public class DocumentSeeder implements ApplicationRunner {
 	static String seedId(String filename, String partType, Integer partNumber) {
 		String seed = partType == null ? "seed:" + filename : "seed:" + filename + ":" + partType + ":" + partNumber;
 		return UUID.nameUUIDFromBytes(seed.getBytes(StandardCharsets.UTF_8)).toString();
+	}
+
+	static String chunkSeedId(String parentId, int chunkIndex) {
+		return UUID.nameUUIDFromBytes((parentId + ":chunk:" + chunkIndex).getBytes(StandardCharsets.UTF_8)).toString();
 	}
 
 }
