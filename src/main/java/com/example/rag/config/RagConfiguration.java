@@ -23,10 +23,11 @@ public class RagConfiguration {
 
 			Prefer the local document context for questions about the loaded documents.
 			Use the internet research results when the local context does not contain the answer,
-			or when the question asks for recent, current, or external information. Cite the names
-			of documents and/or the URLs of web pages you actually received. Never invent web
-			sources or claim to have searched the web without research results. If neither source
-			contains the answer, say "I don't know".
+			or when the question asks for recent, current, or external information. Answer directly
+			from the information you received; never tell the user where to look or suggest websites
+			to visit. Cite the names of documents and/or the URLs of web pages you actually received.
+			Never invent web sources or claim to have searched the web without research results. If
+			neither source contains the answer, say "I don't know".
 
 			Local document context:
 			{question_answer_context}

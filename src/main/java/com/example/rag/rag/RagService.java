@@ -33,6 +33,13 @@ public class RagService {
 			say "I don't know".
 			""";
 
+	private static final String WEB_UNAVAILABLE_SYSTEM_PROMPT = """
+			Internet access is enabled for this question, but the web research pipeline returned no results.
+			Answer using only the local document context provided below. Never suggest websites to visit,
+			never claim to have searched the web, and never cite web pages. If the local context does not
+			contain the answer, say "I don't know" and briefly note that live internet research was unavailable.
+			""";
+
 	private final ChatClient chatClient;
 
 	private final VectorStore vectorStore;
@@ -66,6 +73,9 @@ public class RagService {
 		ChatClient.ChatClientRequestSpec request = this.chatClient.prompt().user(promptQuestion);
 		if (research == null) {
 			request.system(OFFLINE_SYSTEM_PROMPT);
+		}
+		else if (research.sources().isEmpty()) {
+			request.system(WEB_UNAVAILABLE_SYSTEM_PROMPT);
 		}
 
 		ChatResponse response = request.call().chatResponse();

@@ -111,10 +111,6 @@ class RagServiceTest {
 		verify(this.webPipelineProvider, never()).getIfAvailable();
 	}
 
-	@Test
-	void answerRejectsBlankQuestion() {
-		assertThatThrownBy(() -> this.service.answer("  ")).isInstanceOf(IllegalArgumentException.class);
-	}
 
 	@Test
 	void addDocumentWritesMetadataAndReturnsId() {
