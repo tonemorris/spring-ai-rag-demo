@@ -59,13 +59,14 @@ button, input, textarea { font: inherit; }
 
 .app { max-width: 920px; margin: 0 auto; min-height: 100vh; padding: 32px 20px 24px; display: flex; flex-direction: column; gap: 20px; }
 .header { padding: 8px 4px 0; }
-.header-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.header-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.header-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .eyebrow { margin: 0 0 6px; font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); }
 .header h1 { margin: 0; font-size: 40px; line-height: 1.1; }
 .subhead { margin: 10px 0 0; color: var(--muted); max-width: 640px; }
-.theme-toggle { padding: 8px 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--toggle-bg); color: var(--ink); font-size: 13px; font-weight: 600; white-space: nowrap; cursor: pointer; }
-.theme-toggle:hover { border-color: var(--accent); color: var(--accent); }
-.theme-toggle:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.header-button { padding: 8px 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--toggle-bg); color: var(--ink); font-size: 13px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+.header-button:hover { border-color: var(--accent); color: var(--accent); }
+.header-button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 .chat { flex: 1; display: flex; flex-direction: column; gap: 14px; padding: 4px 0; }
 .message { max-width: 780px; padding: 16px 18px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); box-shadow: var(--shadow); }
 .message.user { align-self: flex-end; background: var(--user); border-color: var(--user-line); }
@@ -90,5 +91,6 @@ button, input, textarea { font: inherit; }
 .send:disabled { opacity: 0.55; cursor: default; }
 .send:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 .composer-meta { margin-top: 8px; display: flex; gap: 16px; justify-content: space-between; font-size: 12px; color: var(--muted); }
+.session-id { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .error { color: var(--error); }
 @media (max-width: 700px) { .app { padding: 20px 14px 16px; } .header h1 { font-size: 32px; } .composer-row { flex-direction: column; align-items: stretch; } .send { width: 100%; } .composer-meta { flex-direction: column; gap: 6px; } }
