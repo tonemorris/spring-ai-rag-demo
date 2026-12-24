@@ -212,7 +212,7 @@ export default function App() {
         {loading && (
           <article className="message assistant pending">
             <div className="role">Assistant</div>
-            <p className="text">Thinking…</p>
+            <div className="typing" role="status">Thinking<span></span><span></span><span></span></div>
           </article>
         )}
         <div ref={endRef} />
