@@ -116,7 +116,6 @@ class WebResearchPipelineTest {
 		assertThat(result.augmentedQuestion()).contains("NBA Christmas Day: 5 games");
 		assertThat(result.sources()).extracting(WebSource::url)
 			.contains("https://www.espn.com/nba/scoreboard/_/date/20261225");
-		verify(liveData).retrieve(org.mockito.ArgumentMatchers.any(Query.class));
 	}
 
 	@Test

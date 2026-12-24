@@ -3,6 +3,7 @@ package com.example.rag.rag;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Answers.RETURNS_DEEP_STUBS;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -15,15 +16,16 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.ai.chat.client.ChatClient;
-import org.springframework.ai.chat.client.advisor.vectorstore.QuestionAnswerAdvisor;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.model.Generation;
 import org.springframework.ai.document.Document;
+import org.springframework.ai.vectorstore.SearchRequest;
 import org.springframework.ai.vectorstore.VectorStore;
 import org.springframework.beans.factory.ObjectProvider;
 
 import com.example.rag.api.AnswerResponse;
+import com.example.rag.config.RagProperties;
 import com.example.rag.web.WebResearchPipeline;
 import com.example.rag.web.WebSearchProperties;
 import com.example.rag.web.WebSource;
@@ -46,7 +48,8 @@ class RagServiceTest {
 	@BeforeEach
 	void setUp() {
 		when(this.webPipelineProvider.getIfAvailable()).thenReturn(this.webPipeline);
-		this.service = new RagService(this.chatClient, this.vectorStore, this.webPipelineProvider, this.webProperties);
+		this.service = new RagService(this.chatClient, this.vectorStore, this.webPipelineProvider, this.webProperties,
+				new RagProperties(4, 0.3, null, null, null, 600, 100, false));
 	}
 
 	@Test
@@ -60,13 +63,15 @@ class RagServiceTest {
 			.build();
 		ChatResponse response = ChatResponse.builder()
 			.generations(List.of(new Generation(new AssistantMessage("Hybrid answer"))))
-			.metadata(QuestionAnswerAdvisor.RETRIEVED_DOCUMENTS, List.of(document))
 			.build();
 		when(this.webPipeline.research("What is RAG?")).thenReturn(new WebResearchPipeline.WebResearchResult(
 				"What is RAG?\n\nInternet research results:\nSpring AI docs",
 				List.of(new WebSource("Spring AI", "https://docs.spring.io/spring-ai", "Current Spring AI docs"))));
 
+		when(this.vectorStore.similaritySearch(any(SearchRequest.class))).thenReturn(List.of(document));
+
 		ChatClient.ChatClientRequestSpec spec = this.chatClient.prompt();
+		when(spec.system(anyString())).thenReturn(spec);
 		when(spec.user(anyString())).thenReturn(spec);
 		when(spec.call().chatResponse()).thenReturn(response);
 
@@ -88,7 +93,14 @@ class RagServiceTest {
 			assertThat(source.score()).isNull();
 			assertThat(source.type()).isEqualTo("web");
 		});
-		verify(spec).user("What is RAG?\n\nInternet research results:\nSpring AI docs");
+		ArgumentCaptor<SearchRequest> search = ArgumentCaptor.forClass(SearchRequest.class);
+		verify(this.vectorStore).similaritySearch(search.capture());
+		assertThat(search.getValue().getQuery()).isEqualTo("What is RAG?");
+
+		ArgumentCaptor<String> prompt = ArgumentCaptor.forClass(String.class);
+		verify(spec).user(prompt.capture());
+		assertThat(prompt.getValue()).contains("RAG grounds answers in retrieved documents",
+				"Internet research results:\nSpring AI docs");
 		verify(this.webPipeline).research("What is RAG?");
 	}
 
@@ -106,7 +118,7 @@ class RagServiceTest {
 
 		assertThat(result.answer()).isEqualTo("Local answer");
 		assertThat(result.sources()).isEmpty();
-		verify(spec).user("Local question?");
+		verify(spec).user("Local document context:\n\n\nQuestion:\nLocal question?");
 		verify(spec).system(anyString());
 		verify(this.webPipelineProvider, never()).getIfAvailable();
 	}
