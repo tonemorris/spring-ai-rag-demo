@@ -1,0 +1,5 @@
+This demo exposes POST /api/rag/ask with a JSON body containing a question. The answer response includes the generated answer and the source documents used as context.
+
+Use POST /api/rag/documents with source and text fields to add another document to the in-memory vector store. New documents are available to later questions immediately.
+
+The vector store is in memory and is rebuilt from files in src/main/resources/documents at startup. It uses a local Ollama server, so you need Ollama running with the configured chat and embedding models before starting the application. Optional environment variables are OLLAMA_BASE_URL, OLLAMA_CHAT_MODEL, OLLAMA_EMBEDDING_MODEL, RAG_TOP_K, and RAG_SIMILARITY_THRESHOLD.

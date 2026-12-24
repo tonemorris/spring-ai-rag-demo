@@ -1,0 +1,5 @@
+Spring AI is an application framework for AI engineering. It provides portable abstractions across model providers and vector stores so the same Java code can work with local models through Ollama or with hosted providers.
+
+A ChatClient is the high-level API for calling a chat model. It supports system and user messages, prompt templates, structured output, tools, advisors, and streaming responses.
+
+An embedding model converts text into numeric vectors. Vector stores persist those embeddings and support similarity search, which finds documents whose meaning is close to a query.

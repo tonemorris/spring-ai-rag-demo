@@ -1,0 +1,72 @@
+package com.example.rag.api;
+
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import java.util.List;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+
+import com.example.rag.rag.RagService;
+
+class RagControllerTest {
+
+	private final RagService ragService = mock(RagService.class);
+
+	private final MockMvc mockMvc = MockMvcBuilders.standaloneSetup(new RagController(this.ragService)).build();
+
+	@Test
+	void askEndpointReturnsAnswerWithWebEnabledByDefault() throws Exception {
+		when(this.ragService.answer("What is RAG?", true)).thenReturn(new AnswerResponse("Grounded answer",
+				List.of(new Source("rag.txt", "RAG context", 0.9),
+						new Source("Spring AI", "Hybrid docs", null, "https://docs.spring.io/spring-ai", "web"))));
+
+		this.mockMvc.perform(post("/api/rag/ask")
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("{\"question\":\"What is RAG?\"}"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.answer").value("Grounded answer"))
+			.andExpect(jsonPath("$.sources[0].source").value("rag.txt"))
+			.andExpect(jsonPath("$.sources[1].type").value("web"))
+			.andExpect(jsonPath("$.sources[1].url").value("https://docs.spring.io/spring-ai"));
+
+		verify(this.ragService).answer("What is RAG?", true);
+	}
+
+	@Test
+	void askEndpointCanDisableWebAccess() throws Exception {
+		when(this.ragService.answer("Local question?", false))
+			.thenReturn(new AnswerResponse("Local answer", List.of()));
+
+		this.mockMvc.perform(post("/api/rag/ask")
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("{\"question\":\"Local question?\",\"webAccess\":false}"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.answer").value("Local answer"));
+
+		verify(this.ragService).answer("Local question?", false);
+	}
+
+	@Test
+	void addDocumentEndpointReturnsStoredDocumentDetails() throws Exception {
+		when(this.ragService.addDocument(anyString(), anyString()))
+			.thenReturn(new AddDocumentResponse("doc:1", "notes.txt", 12));
+
+		this.mockMvc.perform(post("/api/rag/documents")
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("{\"source\":\"notes.txt\",\"text\":\"Hello world\"}"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.id").value("doc:1"))
+			.andExpect(jsonPath("$.source").value("notes.txt"))
+			.andExpect(jsonPath("$.characters").value(12));
+	}
+
+}
