@@ -110,6 +110,8 @@ npm run dev
 
 Open http://localhost:5173. The Vite dev server proxies `/api` to `http://localhost:8080`, so keep the Spring Boot app running.
 
+Use the **Dark mode / Light mode** button in the header to switch themes. The choice is saved in `localStorage`; on the first visit the app follows your system `prefers-color-scheme` setting.
+
 Run the tests (no live model or database calls required):
 
 ```shell
