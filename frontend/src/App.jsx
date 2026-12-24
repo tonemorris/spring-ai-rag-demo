@@ -14,6 +14,15 @@ function normalizeSources(sources) {
 
 const THEME_STORAGE_KEY = 'rag-chat-theme'
 const WEB_ACCESS_STORAGE_KEY = 'rag-chat-web-access'
+const MODEL_STORAGE_KEY = 'rag-chat-model'
+
+function initialModel() {
+  try {
+    return localStorage.getItem(MODEL_STORAGE_KEY) || ''
+  } catch {
+    return ''
+  }
+}
 
 function initialTheme() {
   return document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light'
@@ -44,6 +53,8 @@ export default function App() {
   const [theme, setTheme] = useState(initialTheme)
   const [webAccess, setWebAccess] = useState(initialWebAccess)
   const [sessionId, setSessionId] = useState(createSessionId)
+  const [models, setModels] = useState([])
+  const [model, setModel] = useState(initialModel)
   const endRef = useRef(null)
   const requestRef = useRef(null)
 
@@ -64,6 +75,44 @@ export default function App() {
     }
   }, [webAccess])
 
+  useEffect(() => {
+    fetch('/api/rag/models')
+      .then((response) => (response.ok ? response.json() : Promise.reject(new Error())))
+      .then(({ defaultModel, models: names }) => {
+        setModels(names)
+        // Keep the saved choice only if that model is still installed.
+        setModel((saved) =>
+          names.includes(saved) ? saved : names.find((n) => n === defaultModel || n === `${defaultModel}:latest`) || '')
+      })
+      .catch(() => setModel(''))
+  }, [])
+
+  useEffect(() => {
+    try {
+      if (model) localStorage.setItem(MODEL_STORAGE_KEY, model)
+    } catch {
+      // Ignore storage errors (e.g. private browsing).
+    }
+  }, [model])
+
+  // Stops the browser request and tells the server to stop working on it.
+  function abortRequest() {
+    const current = requestRef.current
+    if (!current) return
+    requestRef.current = null
+    current.abort()
+    fetch(`/api/rag/ask/${current.requestId}`, { method: 'DELETE' }).catch(() => {})
+  }
+
+  function cancelQuestion() {
+    const text = requestRef.current?.question
+    abortRequest()
+    setLoading(false)
+    // Put the question back so it can be edited or sent to another model.
+    setQuestion((draft) => draft || text || '')
+    setMessages((prev) => [...prev, { role: 'assistant', text: 'Question cancelled.' }])
+  }
+
   useEffect(() => () => requestRef.current?.abort(), [])
 
   useEffect(() => {
@@ -76,6 +125,8 @@ export default function App() {
     if (!trimmed || loading) return
 
     const controller = new AbortController()
+    controller.requestId = createSessionId()
+    controller.question = trimmed
     requestRef.current = controller
 
     setError('')
@@ -87,7 +138,7 @@ export default function App() {
       const response = await fetch('/api/rag/ask', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ question: trimmed, webAccess }),
+        body: JSON.stringify({ question: trimmed, webAccess, model: model || null, requestId: controller.requestId }),
         signal: controller.signal,
       })
 
@@ -101,6 +152,7 @@ export default function App() {
         ...prev,
         {
           role: 'assistant',
+          model,
           text: payload?.answer || '(empty answer)',
           sources: normalizeSources(payload?.sources),
         },
@@ -117,8 +169,7 @@ export default function App() {
   }
 
   function startNewSession() {
-    requestRef.current?.abort()
-    requestRef.current = null
+    abortRequest()
     setMessages(initialMessages)
     setQuestion('')
     setError('')
@@ -174,7 +225,7 @@ export default function App() {
       <main className="chat" aria-live="polite">
         {messages.map((message, index) => (
           <article key={index} className={`message ${message.role}`}>
-            <div className="role">{message.role === 'user' ? 'You' : 'Assistant'}</div>
+            <div className="role">{message.role === 'user' ? 'You' : message.model ? `Assistant · ${message.model}` : 'Assistant'}</div>
             <p className="text">{message.text}</p>
             {message.sources?.length > 0 && (
               <details className="sources">
@@ -235,14 +286,25 @@ export default function App() {
               }
             }}
           />
-          <button className="send" type="submit" disabled={loading || !question.trim()}>
-            {loading ? 'Asking…' : 'Ask'}
-          </button>
+          {loading ? (
+            <button key="stop" className="send" type="button" onClick={cancelQuestion}>Stop</button>
+          ) : (
+            <button key="ask" className="send" type="submit" disabled={!question.trim()}>Ask</button>
+          )}
         </div>
         <div className="composer-meta">
           <span>
             Enter to send, Shift+Enter for a new line. {webAccess ? 'Hybrid (documents + web).' : 'Documents only.'}
           </span>
+          {models.length > 0 && (
+            <label>
+              Model{' '}
+              <select className="header-button" value={model} onChange={(e) => setModel(e.target.value)}>
+                {!model && <option value="">Server default</option>}
+                {models.map((name) => <option key={name} value={name}>{name}</option>)}
+              </select>
+            </label>
+          )}
           <span className="session-id" title={`Session ${sessionId}`}>Session {sessionId.slice(0, 8)}</span>
           {error && <span className="error" role="alert">{error}</span>}
         </div>
