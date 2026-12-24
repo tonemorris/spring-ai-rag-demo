@@ -3,19 +3,30 @@ import { useEffect, useRef, useState } from 'react'
 const initialMessages = [
   {
     role: 'assistant',
-    text: 'Ask a question about the documents loaded into the RAG demo. Answers will include the source excerpts used for context.',
+    text: 'Ask a question about the loaded documents or the live internet. Answers include the document and web sources used for context.',
   },
 ]
 
 function normalizeSources(sources) {
   if (!Array.isArray(sources)) return []
-  return sources.filter((s) => s && typeof s.source === 'string')
+  return sources.filter((s) => s && (typeof s.source === 'string' || typeof s.url === 'string'))
 }
 
 const THEME_STORAGE_KEY = 'rag-chat-theme'
+const WEB_ACCESS_STORAGE_KEY = 'rag-chat-web-access'
 
 function initialTheme() {
   return document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light'
+}
+
+function initialWebAccess() {
+  try {
+    const saved = localStorage.getItem(WEB_ACCESS_STORAGE_KEY)
+    if (saved === 'false') return false
+  } catch {
+    // Ignore storage errors (e.g. private browsing).
+  }
+  return true
 }
 
 function createSessionId() {
@@ -31,6 +42,7 @@ export default function App() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [theme, setTheme] = useState(initialTheme)
+  const [webAccess, setWebAccess] = useState(initialWebAccess)
   const [sessionId, setSessionId] = useState(createSessionId)
   const endRef = useRef(null)
   const requestRef = useRef(null)
@@ -43,6 +55,14 @@ export default function App() {
       // Ignore storage errors (e.g. private browsing).
     }
   }, [theme])
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(WEB_ACCESS_STORAGE_KEY, String(webAccess))
+    } catch {
+      // Ignore storage errors (e.g. private browsing).
+    }
+  }, [webAccess])
 
   useEffect(() => () => requestRef.current?.abort(), [])
 
@@ -67,7 +87,7 @@ export default function App() {
       const response = await fetch('/api/rag/ask', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ question: trimmed }),
+        body: JSON.stringify({ question: trimmed, webAccess }),
         signal: controller.signal,
       })
 
@@ -119,6 +139,15 @@ export default function App() {
           <div className="header-actions">
             <button
               type="button"
+              className={`header-button${webAccess ? ' header-button-active' : ''}`}
+              onClick={() => setWebAccess((enabled) => !enabled)}
+              aria-pressed={webAccess}
+              title="Toggle internet access (hybrid search: vector DB + LangChain4j web pipeline)"
+            >
+              {webAccess ? '🌐 Web on' : '🌐 Web off'}
+            </button>
+            <button
+              type="button"
               className="header-button"
               onClick={startNewSession}
               title="Clear the conversation and start a new session"
@@ -138,7 +167,7 @@ export default function App() {
           </div>
         </div>
         <p className="subhead">
-          A small React frontend for the local RAG demo. Start the Spring Boot API, then ask a question.
+          Hybrid RAG frontend: answers combine the local pgvector documents with live web tools when Web on is enabled.
         </p>
       </header>
 
@@ -154,10 +183,23 @@ export default function App() {
                   {message.sources.map((source, sourceIndex) => (
                     <li key={sourceIndex}>
                       <div className="source-head">
-                        <span className="source-name">{source.source}</span>
-                        {typeof source.score === 'number' && (
-                          <span className="source-score">score {source.score.toFixed(3)}</span>
-                        )}
+                        <span className="source-name">
+                          {source.url ? (
+                            <a href={source.url} target="_blank" rel="noopener noreferrer">
+                              {source.source || source.url}
+                            </a>
+                          ) : (
+                            source.source
+                          )}
+                        </span>
+                        <span className="source-meta">
+                          {typeof source.score === 'number' && (
+                            <span className="source-score">score {source.score.toFixed(3)}</span>
+                          )}
+                          <span className={`source-type ${source.type === 'web' ? 'source-type-web' : ''}`}>
+                            {source.type === 'web' ? 'web' : 'document'}
+                          </span>
+                        </span>
                       </div>
                       {source.excerpt && <p className="source-excerpt">{source.excerpt}</p>}
                     </li>
@@ -198,7 +240,9 @@ export default function App() {
           </button>
         </div>
         <div className="composer-meta">
-          <span>Enter to send, Shift+Enter for a new line.</span>
+          <span>
+            Enter to send, Shift+Enter for a new line. {webAccess ? 'Hybrid (documents + web).' : 'Documents only.'}
+          </span>
           <span className="session-id" title={`Session ${sessionId}`}>Session {sessionId.slice(0, 8)}</span>
           {error && <span className="error" role="alert">{error}</span>}
         </div>

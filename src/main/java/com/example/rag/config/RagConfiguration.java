@@ -9,18 +9,29 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
+import com.example.rag.web.WebSearchProperties;
+
 @Configuration
-@EnableConfigurationProperties(RagProperties.class)
+@EnableConfigurationProperties({ RagProperties.class, WebSearchProperties.class })
 public class RagConfiguration {
 
 	private static final String RAG_TEMPLATE = """
-			Answer the user's question using only the information in the context below.
-			If the context does not contain the answer, say "I don't know".
+			You are a hybrid assistant with two knowledge sources:
+			1. The local document context below (from the vector database).
+			2. Internet research results appended to the question below, gathered automatically
+			   by a LangChain4j web pipeline when web access is enabled.
 
-			Context:
+			Prefer the local document context for questions about the loaded documents.
+			Use the internet research results when the local context does not contain the answer,
+			or when the question asks for recent, current, or external information. Cite the names
+			of documents and/or the URLs of web pages you actually received. Never invent web
+			sources or claim to have searched the web without research results. If neither source
+			contains the answer, say "I don't know".
+
+			Local document context:
 			{question_answer_context}
 
-			Question:
+			Question and internet research results:
 			{query}
 
 			Answer:

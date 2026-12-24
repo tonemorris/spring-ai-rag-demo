@@ -26,7 +26,7 @@ public class RagController {
 	@PostMapping("/ask")
 	public AnswerResponse answer(@RequestBody AnswerRequest request) {
 		try {
-			AnswerResponse response = this.ragService.answer(request.question());
+			AnswerResponse response = this.ragService.answer(request.question(), request.webAccessEnabled());
 			logger.info("Generated RAG answer: {}", response.answer());
 			return response;
 		}
