@@ -127,6 +127,31 @@ class RagServiceTest {
 	}
 
 	@Test
+	void answerAllowsModelKnowledgeWhenLocalAndWebRetrievalFindNothing() {
+		when(this.vectorStore.similaritySearch(any(SearchRequest.class))).thenReturn(List.of());
+		when(this.webPipeline.research("What is RAG?"))
+			.thenReturn(WebResearchPipeline.WebResearchResult.empty());
+		ChatResponse response = ChatResponse.builder()
+			.generations(List.of(new Generation(new AssistantMessage("RAG is retrieval-augmented generation."))))
+			.build();
+		ChatClient.ChatClientRequestSpec spec = this.chatClient.prompt();
+		when(spec.system(anyString())).thenReturn(spec);
+		when(spec.user(anyString())).thenReturn(spec);
+		when(spec.call().chatResponse()).thenReturn(response);
+
+		AnswerResponse result = this.service.answer("What is RAG?", true);
+
+		assertThat(result.answer()).isEqualTo("RAG is retrieval-augmented generation.");
+		assertThat(result.sources()).isEmpty();
+		ArgumentCaptor<String> system = ArgumentCaptor.forClass(String.class);
+		verify(spec).system(system.capture());
+		assertThat(system.getValue().replaceAll("\\s+", " "))
+			.contains("answer from your pretrained knowledge when possible",
+					"clearly state that it was not verified by web research");
+		verify(this.webPipeline).research("What is RAG?");
+	}
+
+	@Test
 	void answerWithoutWebAccessSkipsPipelineAndSetsOfflinePrompt() {
 		Document document = Document.builder()
 			.id("seed:local.txt")
