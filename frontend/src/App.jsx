@@ -57,17 +57,38 @@ function parseCsvRow(line) {
   return cells
 }
 
+function asksToCreateSpreadsheet(text) {
+  return /\b(create|make|generate|build|produce|draft|put together)\b.*\b(spreadsheets?|excel|xlsx|csv|workbook|worksheet)\b/i.test(text || '')
+}
+
 function isCsvLine(line) {
   const trimmed = line.trim()
   if (!trimmed || trimmed.startsWith('#')) return false
   const commas = parseCsvRow(trimmed).length - 1
   if (commas < 1) return false
-  if (!trimmed.includes('"') && commas < 2) return false
+  if (!trimmed.includes('"') && commas < 2 && /,\s/.test(trimmed)) return false
   return !(/[.!?]$/.test(trimmed) && !trimmed.includes('"'))
+}
+
+function toCsvCell(value) {
+  return /[",\r\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value
+}
+
+// Models often answer with a Markdown table even when asked for CSV.
+function extractMarkdownTable(text) {
+  const rows = text.split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line.startsWith('|') && line.endsWith('|'))
+    .map((line) => line.slice(1, -1).split('|').map((cell) => cell.trim()))
+    .filter((row) => !row.every((cell) => /^:?-+:?$/.test(cell)))
+  if (rows.length < 2 || rows[0].length < 2) return null
+  return rows.map((row) => row.map(toCsvCell).join(',')).join('\r\n')
 }
 
 function extractCsvTable(text) {
   if (typeof text !== 'string') return null
+  const markdown = extractMarkdownTable(text)
+  if (markdown) return markdown
   const fenced = text.match(/```(?:csv|tsv)?\s*\n([\s\S]*?)```/i)
   const lines = (fenced ? fenced[1] : text).split(/\r?\n/)
   let start = -1
@@ -80,7 +101,9 @@ function extractCsvTable(text) {
   if (start < 0) return null
   const rows = []
   for (let i = start; i < lines.length && isCsvLine(lines[i]); i += 1) {
-    rows.push(parseCsvRow(lines[i].trim()))
+    // Quote amounts such as $11,676.97 so their comma doesn't split the cell.
+    const line = lines[i].trim().replace(/(?<!")\$\d{1,3}(,\d{3})+(\.\d+)?/g, '"$&"')
+    rows.push(parseCsvRow(line))
   }
   if (rows.length < 2) return null
   const columns = rows[0].length
@@ -112,7 +135,7 @@ function downloadCsvFile(csv, filename) {
 
 function messageDownloads(message, availableFiles) {
   const links = Array.isArray(message.downloads) ? message.downloads : []
-  if (!asksForSpreadsheetDownload(message.question)) return links
+  if (asksToCreateSpreadsheet(message.question) || !asksForSpreadsheetDownload(message.question)) return links
   const lower = message.question.toLowerCase()
   const spreadsheets = availableFiles.filter((file) => file.type === 'spreadsheet')
   const named = spreadsheets.filter((file) => lower.includes(file.source.toLowerCase()))
@@ -121,10 +144,14 @@ function messageDownloads(message, availableFiles) {
   return [...links, ...candidates.filter((file) => !seen.has(file.url))]
 }
 
-function DownloadButtons({ message, question, availableFiles }) {
-  const downloads = messageDownloads({ ...message, question }, availableFiles)
+function DownloadButtons({ message, question, availableFiles, onDownloaded }) {
+  if (message.downloaded) return null
+  const files = messageDownloads({ ...message, question }, availableFiles)
   const wantsCsv = /\b(csv|comma[- ]separated|download|export|save)\b/i.test(question || '')
+    || asksToCreateSpreadsheet(question)
   const csv = wantsCsv ? extractCsvTable(message.text) : null
+  // A file built from this answer replaces links to older stored files.
+  const downloads = csv ? [] : files
   if (downloads.length === 0 && !csv) return null
   const csvFilenameValue = csvFilename(question || '')
   return (
@@ -132,7 +159,7 @@ function DownloadButtons({ message, question, availableFiles }) {
       <div className="downloads-heading">Download</div>
       <div className="downloads-list">
         {downloads.map((file) => (
-          <a key={file.url} className="download-link" href={file.url} download={file.source}>
+          <a key={file.url} className="download-link" href={file.url} download={file.source} onClick={() => setTimeout(onDownloaded)}>
             <span aria-hidden="true">⬇</span>
             <span className="download-name">{file.source}</span>
             {typeof file.size === 'number' && <span className="download-size">{formatSize(file.size)}</span>}
@@ -142,7 +169,10 @@ function DownloadButtons({ message, question, availableFiles }) {
           <button
             type="button"
             className="download-link"
-            onClick={() => downloadCsvFile(csv, csvFilenameValue)}
+            onClick={() => {
+              downloadCsvFile(csv, csvFilenameValue)
+              onDownloaded()
+            }}
           >
             <span aria-hidden="true">⬇</span>
             <span className="download-name">{csvFilenameValue}</span>
@@ -493,11 +523,6 @@ export default function App() {
   }
 
   const nextTheme = theme === 'dark' ? 'light' : 'dark'
-  const spreadsheetExample = availableFiles.find((file) => file.type === 'spreadsheet')
-  const exampleQuestions = spreadsheetExample
-    ? [...EXAMPLE_QUESTIONS, `Download ${spreadsheetExample.source}`]
-    : EXAMPLE_QUESTIONS
-
   return (
     <div className="app">
       <header id="home" className="header">
@@ -620,7 +645,7 @@ export default function App() {
             <h2>What would you like to know?</h2>
             <p>Ask about your documents or the web.</p>
             <div className="examples">
-              {exampleQuestions.map((example) => (
+              {EXAMPLE_QUESTIONS.map((example) => (
                 <button key={example} type="button" className="header-button" onClick={() => sendQuestion(example)}>
                   {example}
                 </button>
@@ -632,11 +657,17 @@ export default function App() {
           <article key={index} className={`message ${message.role}`}>
             <div className="role">{message.role === 'user' ? 'You' : message.model ? `Assistant · ${message.model}` : 'Assistant'}</div>
             <p className="text">{message.text}</p>
-            {message.role === 'assistant' && (
+            {message.role === 'assistant' && index === messages.length - 1 && (
               <DownloadButtons
                 message={message}
                 question={message.question || messages[index - 1]?.text}
                 availableFiles={availableFiles}
+                onDownloaded={() => setSessionState((current) => ({
+                  ...current,
+                  sessions: current.sessions.map((session) => (session.id === current.activeSessionId
+                    ? { ...session, messages: session.messages.map((item, i) => (i === index ? { ...item, downloaded: true } : item)) }
+                    : session)),
+                }))}
               />
             )}
             {message.role === 'user' && (
