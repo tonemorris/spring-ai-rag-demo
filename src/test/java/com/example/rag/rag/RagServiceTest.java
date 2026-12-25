@@ -150,7 +150,8 @@ class RagServiceTest {
 
 		AnswerResponse result = this.service.answer("What is RAG?", true);
 
-		assertThat(result.answer()).isEqualTo("RAG is retrieval-augmented generation.");
+		assertThat(result.answer()).isEqualTo(
+				"(From model knowledge, not your documents or the web)\n\nRAG is retrieval-augmented generation.");
 		assertThat(result.sources()).isEmpty();
 		ArgumentCaptor<String> system = ArgumentCaptor.forClass(String.class);
 		verify(spec).system(system.capture());
