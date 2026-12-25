@@ -217,7 +217,7 @@ curl -sS http://localhost:8080/api/rag/documents/upload -F "file=@notes.txt"
 
 Downloading spreadsheets and other local files:
 
-When a question asks to download a spreadsheet (for example, "Download the spreadsheet" or "Download monthly-bills.xlsx"), `/api/rag/ask` returns matching files in `downloads` and attach a `downloadUrl` to document sources. The React frontend shows a **Download** button for those files. Uploaded files are stored in `rag.upload-dir` (default `${java.io.tmpdir}/askmorris-uploads`) so they can be downloaded later; seeded files are served from `src/main/resources/documents`.
+When a question asks to download a spreadsheet (for example, "Download the spreadsheet" or "Download monthly-bills.xlsx"), `/api/rag/ask` returns matching files in `downloads` and attach a `downloadUrl` to document sources. The React frontend shows a **Download** button for those files. If the answer itself contains a CSV table (for example, "pull the values from my 2015 vanguard statement into a csv format so I can download"), the frontend also shows a **Download CSV** button that saves the table as a `.csv` file. Uploaded files are stored in `rag.upload-dir` (default `${java.io.tmpdir}/askmorris-uploads`) so they can be downloaded later; seeded files are served from `src/main/resources/documents`.
 
 ```shell
 curl -sS http://localhost:8080/api/rag/documents
