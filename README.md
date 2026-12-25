@@ -8,6 +8,8 @@ A small Spring Boot application showing **hybrid RAG** with Spring AI and a loca
 - Falls back to web research when no local document matches
 - Lets you pick any installed Ollama chat model for each question
 - **Stop** button to cancel a question in progress
+- File upload from the chat box
+- Copy button on each question
 - React chat UI with example questions, New session and dark/light modes
 
 ## Stack
@@ -146,6 +148,10 @@ While a question is running, **Stop** replaces **Ask**. It cancels the browser r
 
 On an empty chat, click one of the example questions to send it.
 
+Click the paperclip to upload `.txt`, `.md`, `.csv`, `.pdf`, `.docx`, `.xlsx` or `.xls` files (up to 10 MB each). Uploads are stored in pgvector and persist across restarts. Uploading a file with the same name replaces the earlier upload. There is no authentication, so keep the app local.
+
+To copy a question, hover over it and click the icon in its top left corner.
+
 Use **+ New session** in the header to clear the conversation and start fresh. A question in progress is cancelled.
 
 Use the **Dark mode / Light mode** button in the header to switch themes. The choice is saved in `localStorage`; on the first visit the app follows your system `prefers-color-scheme` setting.
@@ -200,6 +206,12 @@ curl -sS http://localhost:8080/api/rag/models
 curl -sS -X DELETE http://localhost:8080/api/rag/ask/YOUR_REQUEST_ID
 ```
 
+Upload a file:
+
+```shell
+curl -sS http://localhost:8080/api/rag/documents/upload -F "file=@notes.txt"
+```
+
 Add a document:
 
 ```shell
@@ -228,7 +240,6 @@ src/main/java/com/example/rag
 
 src/main/resources/documents
 ├── fde.txt
-├── monthly-bills.xlsx
 ├── pdf-loading.pdf
 ├── rag.txt
 ├── spring-ai.txt
