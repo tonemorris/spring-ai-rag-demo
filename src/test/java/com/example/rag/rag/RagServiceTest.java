@@ -55,7 +55,7 @@ class RagServiceTest {
 	}
 
 	@Test
-	void answerCombinesLocalDocumentsAndWebResearchWhenWebIsEnabled() {
+	void answerPrefersLocalDocumentsAndSkipsWebResearch() {
 		Document document = Document.builder()
 			.id("seed:rag.txt")
 			.text("RAG grounds answers in retrieved documents")
@@ -63,9 +63,6 @@ class RagServiceTest {
 			.score(0.87)
 			.build();
 		when(this.vectorStore.similaritySearch(any(SearchRequest.class))).thenReturn(List.of(document));
-		when(this.webPipeline.research("What is RAG?")).thenReturn(new WebResearchPipeline.WebResearchResult(
-				"What is RAG?\n\nInternet research results:\nRAG reference",
-				List.of(new WebSource("RAG reference", "https://example.com/rag", "RAG definition"))));
 		ChatResponse response = ChatResponse.builder()
 			.generations(List.of(new Generation(new AssistantMessage("Hybrid answer"))))
 			.build();
@@ -79,7 +76,7 @@ class RagServiceTest {
 		AnswerResponse result = this.service.answer("What is RAG?", true, "custom-model");
 
 		assertThat(result.answer()).isEqualTo("Hybrid answer");
-		assertThat(result.sources()).hasSize(2);
+		assertThat(result.sources()).hasSize(1);
 		assertThat(result.sources().get(0)).satisfies(source -> {
 			assertThat(source.source()).isEqualTo("rag.txt");
 			assertThat(source.excerpt()).isEqualTo("RAG grounds answers in retrieved documents");
@@ -87,30 +84,24 @@ class RagServiceTest {
 			assertThat(source.type()).isEqualTo("document");
 			assertThat(source.url()).isNull();
 		});
-		assertThat(result.sources().get(1)).satisfies(source -> {
-			assertThat(source.source()).isEqualTo("RAG reference");
-			assertThat(source.type()).isEqualTo("web");
-			assertThat(source.url()).isEqualTo("https://example.com/rag");
-		});
 		ArgumentCaptor<String> prompt = ArgumentCaptor.forClass(String.class);
 		verify(spec).user(prompt.capture());
-		assertThat(prompt.getValue()).contains("RAG grounds answers in retrieved documents", "Question:\nWhat is RAG?",
-				"Internet research results:\nRAG reference");
+		assertThat(prompt.getValue()).contains("RAG grounds answers in retrieved documents", "Question:\nWhat is RAG?")
+			.doesNotContain("Internet research results");
 		ArgumentCaptor<String> system = ArgumentCaptor.forClass(String.class);
 		verify(spec).system(system.capture());
 		assertThat(system.getValue().replaceAll("\\s+", " ")).contains(
-				"Never say \"I don't know\" when a relevant passage contains the answer",
-				"never tell the user where to look");
+				"Never say \"I don't know\" when a relevant passage contains the answer");
 		verify(spec).options(argThat((ChatOptions.Builder<?> options) ->
 				"custom-model".equals(options.build().getModel())));
 		ArgumentCaptor<SearchRequest> searchRequest = ArgumentCaptor.forClass(SearchRequest.class);
 		verify(this.vectorStore).similaritySearch(searchRequest.capture());
 		assertThat(searchRequest.getValue().getQuery()).isEqualTo("What is RAG?");
-		verify(this.webPipeline).research("What is RAG?");
+		verify(this.webPipelineProvider, never()).getIfAvailable();
 	}
 
 	@Test
-	void answerUsesWebWhenLocalSearchFindsNoDocuments() {
+	void answerUsesWebOnlyWhenLocalSearchFindsNoDocuments() {
 		when(this.vectorStore.similaritySearch(any(SearchRequest.class))).thenReturn(List.of());
 		when(this.webPipeline.research("What is RAG?")).thenReturn(new WebResearchPipeline.WebResearchResult(
 				"What is RAG?\n\nInternet research results:\nRAG reference",

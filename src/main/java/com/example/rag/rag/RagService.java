@@ -45,7 +45,8 @@ public class RagService {
 
 	private static final String OFFLINE_SYSTEM_PROMPT = """
 			Internet access is disabled for this question and no internet research results are provided.
-			Use only relevant local document context. Never claim to have searched the web or cite web pages.
+			Use relevant local document context first. If none answers the question, answer from your
+			pretrained knowledge. Never claim to have searched the web or cite web pages.
 			""";
 
 	private static final String WEB_UNAVAILABLE_SYSTEM_PROMPT = """
@@ -144,6 +145,9 @@ public class RagService {
 					sources.add(new Source(webSource.name(), excerpt(webSource.excerpt()), null, webSource.url(), "web"));
 				}
 			}
+		}
+		if (sources.isEmpty()) {
+			answer = "(From model knowledge, not your documents or the web)\n\n" + answer;
 		}
 		return new AnswerResponse(answer, sources);
 	}
