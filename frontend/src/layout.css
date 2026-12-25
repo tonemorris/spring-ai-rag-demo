@@ -21,6 +21,15 @@
 .drawer-links a, .drawer-links button { display: block; width: 100%; border: 0; border-radius: 10px; padding: 12px; background: transparent; color: var(--ink); font: inherit; font-weight: 600; text-align: left; text-decoration: none; cursor: pointer; }
 .drawer-links a:hover, .drawer-links button:hover { background: var(--accent-soft); color: var(--accent); }
 .drawer-links a:focus-visible, .drawer-links button:focus-visible, .drawer-close:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.session-history { display: flex; min-height: 0; flex-direction: column; margin-top: 22px; border-top: 1px solid var(--line); padding-top: 18px; }
+.session-history h2 { margin: 0 0 10px; color: var(--muted); font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; }
+.session-list { display: grid; gap: 4px; overflow-y: auto; }
+.session-item { display: grid; gap: 3px; width: 100%; border: 0; border-radius: 10px; padding: 10px 12px; background: transparent; color: var(--ink); text-align: left; cursor: pointer; }
+.session-item:hover, .session-item-active { background: var(--accent-soft); }
+.session-item-active .session-title { color: var(--accent); }
+.session-title { overflow: hidden; font-size: 13px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.session-item time { color: var(--muted); font-size: 11px; }
+.session-item:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 
 /* Everything about a question lives in one box */
 .composer-box { border: 1px solid var(--line); border-radius: 16px; background: var(--toggle-bg); padding: 8px; }
