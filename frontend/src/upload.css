@@ -1,0 +1,6 @@
+/* Copy icon in the question's top left corner */
+.message.user { position: relative; }
+.message.user .message-actions { position: absolute; top: 8px; left: 8px; margin: 0; }
+.message.user .role { padding-left: 28px; }
+
+.upload-status { flex-basis: 100%; }

@@ -71,7 +71,7 @@ class RagServiceTest {
 		when(spec.system(anyString())).thenReturn(spec);
 		when(spec.user(anyString())).thenReturn(spec);
 		when(spec.options(any())).thenReturn(spec);
-		when(spec.call().chatResponse()).thenReturn(response);
+		when(spec.stream().chatResponse()).thenReturn(reactor.core.publisher.Flux.just(response));
 
 		AnswerResponse result = this.service.answer("What is RAG?", true, "custom-model");
 
@@ -112,7 +112,7 @@ class RagServiceTest {
 		ChatClient.ChatClientRequestSpec spec = this.chatClient.prompt();
 		when(spec.system(anyString())).thenReturn(spec);
 		when(spec.user(anyString())).thenReturn(spec);
-		when(spec.call().chatResponse()).thenReturn(response);
+		when(spec.stream().chatResponse()).thenReturn(reactor.core.publisher.Flux.just(response));
 
 		AnswerResponse result = this.service.answer("What is RAG?", true);
 
@@ -137,7 +137,7 @@ class RagServiceTest {
 		ChatClient.ChatClientRequestSpec spec = this.chatClient.prompt();
 		when(spec.system(anyString())).thenReturn(spec);
 		when(spec.user(anyString())).thenReturn(spec);
-		when(spec.call().chatResponse()).thenReturn(response);
+		when(spec.stream().chatResponse()).thenReturn(reactor.core.publisher.Flux.just(response));
 
 		AnswerResponse result = this.service.answer("What is RAG?", true);
 
@@ -165,7 +165,7 @@ class RagServiceTest {
 		ChatClient.ChatClientRequestSpec spec = this.chatClient.prompt();
 		when(spec.user(anyString())).thenReturn(spec);
 		when(spec.system(anyString())).thenReturn(spec);
-		when(spec.call().chatResponse()).thenReturn(response);
+		when(spec.stream().chatResponse()).thenReturn(reactor.core.publisher.Flux.just(response));
 
 		AnswerResponse result = this.service.answer("Local question?", false);
 

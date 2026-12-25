@@ -85,6 +85,10 @@ export default function App() {
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [models, setModels] = useState([])
   const [model, setModel] = useState(initialModel)
+  const [copiedIndex, setCopiedIndex] = useState(null)
+  const [uploadStatus, setUploadStatus] = useState('')
+  const [uploading, setUploading] = useState(false)
+  const fileRef = useRef(null)
   const endRef = useRef(null)
   const requestRef = useRef(null)
   const { sessions, activeSessionId } = sessionState
@@ -160,6 +164,38 @@ export default function App() {
     requestRef.current = null
     current.abort()
     fetch(`/api/rag/ask/${current.requestId}`, { method: 'DELETE' }).catch(() => {})
+  }
+
+  async function copyQuestion(text, index) {
+    try {
+      await navigator.clipboard.writeText(text)
+      setCopiedIndex(index)
+      setTimeout(() => setCopiedIndex(null), 1500)
+    } catch {
+      // Clipboard access can be blocked; the text can still be selected by hand.
+    }
+  }
+
+  async function uploadFiles(event) {
+    const files = [...event.target.files]
+    event.target.value = '' // lets the same file be chosen again
+    if (files.length === 0) return
+    setUploading(true)
+    const results = []
+    for (const file of files) {
+      setUploadStatus(`Uploading ${file.name}…`)
+      const body = new FormData()
+      body.append('file', file)
+      try {
+        const response = await fetch('/api/rag/documents/upload', { method: 'POST', body })
+        if (!response.ok) throw new Error(response.status === 415 ? 'unsupported type' : `error ${response.status}`)
+        results.push(`Added ${file.name}`)
+      } catch (err) {
+        results.push(`Could not add ${file.name} (${err.message})`)
+      }
+    }
+    setUploadStatus(results.join('. '))
+    setUploading(false)
   }
 
   function cancelQuestion() {
@@ -382,6 +418,27 @@ export default function App() {
           <article key={index} className={`message ${message.role}`}>
             <div className="role">{message.role === 'user' ? 'You' : message.model ? `Assistant · ${message.model}` : 'Assistant'}</div>
             <p className="text">{message.text}</p>
+            {message.role === 'user' && (
+              <div className="message-actions">
+                <button
+                  type="button"
+                  onClick={() => copyQuestion(message.text, index)}
+                  aria-label={copiedIndex === index ? 'Copied' : 'Copy question'}
+                  title={copiedIndex === index ? 'Copied' : 'Copy question'}
+                >
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    {copiedIndex === index ? (
+                      <path d="M20 6 9 17l-5-5" />
+                    ) : (
+                      <>
+                        <rect x="9" y="9" width="12" height="12" rx="2" />
+                        <path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1" />
+                      </>
+                    )}
+                  </svg>
+                </button>
+              </div>
+            )}
             {message.sources?.length > 0 && (
               <details className="sources">
                 <summary>{message.sources.length} source{message.sources.length === 1 ? '' : 's'}</summary>
@@ -442,6 +499,19 @@ export default function App() {
             }}
           />
           <div className="composer-tools">
+            <input ref={fileRef} type="file" multiple hidden accept=".txt,.md,.csv,.pdf,.docx,.xlsx,.xls" onChange={uploadFiles} />
+            <button
+              type="button"
+              className="header-button"
+              onClick={() => fileRef.current?.click()}
+              disabled={uploading}
+              aria-label="Upload files"
+              title="Upload files (up to 10 MB each)"
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="m21 11-9 9a6 6 0 0 1-8-8l9-9a4 4 0 0 1 6 6l-9 9a2 2 0 0 1-3-3l8-8" />
+              </svg>
+            </button>
             <button
               type="button"
               className={`header-button${webAccess ? ' header-button-active' : ''}`}
@@ -472,6 +542,7 @@ export default function App() {
             Enter to send, Shift+Enter for a new line. {webAccess ? 'Hybrid (documents + web).' : 'Documents only.'}
           </span>
           <span className="session-id" title={`Session ${sessionId}`}>Session {sessionId.slice(0, 8)}</span>
+          {uploadStatus && <span className="upload-status" role="status">{uploadStatus}</span>}
           {error && <span className="error" role="alert">{error}</span>}
         </div>
       </form>

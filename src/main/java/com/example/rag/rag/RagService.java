@@ -6,6 +6,8 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CancellationException;
+import java.util.stream.Collectors;
 
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.model.ChatResponse;
@@ -117,13 +119,23 @@ public class RagService {
 		}
 		request.system(systemPrompt);
 
-		ChatResponse response = request.call().chatResponse();
+		// A cancel may have arrived during retrieval or web research.
+		if (Thread.currentThread().isInterrupted()) {
+			throw new CancellationException("Question cancelled");
+		}
 
-		if (response == null || response.getResult() == null) {
+		// Stream even though we return one reply: interrupting this wait closes the
+		// connection to Ollama, so the model stops generating.
+		List<ChatResponse> chunks = request.stream().chatResponse().collectList().block();
+
+		if (chunks == null || chunks.isEmpty()) {
 			throw new IllegalStateException("The chat model returned an empty response");
 		}
 
-		String answer = Objects.requireNonNullElse(response.getResult().getOutput().getText(), "");
+		String answer = chunks.stream()
+			.filter(chunk -> chunk.getResult() != null)
+			.map(chunk -> Objects.requireNonNullElse(chunk.getResult().getOutput().getText(), ""))
+			.collect(Collectors.joining());
 		List<Source> sources = new ArrayList<>(toSources(documents));
 		Set<String> seenUrls = new HashSet<>();
 		if (research != null) {

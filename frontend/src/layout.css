@@ -50,3 +50,14 @@
 @media (prefers-reduced-motion: reduce) {
   .drawer-backdrop, .navigation-drawer { transition: none; }
 }
+
+/* Actions under a question */
+.message-actions { display: flex; justify-content: flex-end; gap: 4px; margin-top: 8px; }
+.message-actions button { display: inline-flex; background: transparent; border: 0; border-radius: 6px; padding: 4px; color: inherit; opacity: 0.75; cursor: pointer; }
+.message-actions button:hover, .message-actions button:focus-visible { opacity: 1; }
+/* Show the copy icon only while pointing at the question */
+@media (hover: hover) {
+  .message.user .message-actions { opacity: 0; transition: opacity 0.15s; }
+  .message.user:hover .message-actions,
+  .message.user:focus-within .message-actions { opacity: 1; }
+}
