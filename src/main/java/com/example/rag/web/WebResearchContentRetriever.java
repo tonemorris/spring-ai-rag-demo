@@ -78,7 +78,7 @@ public class WebResearchContentRetriever implements ContentRetriever {
 						fullPage = true;
 					}
 				}
-				catch (IllegalArgumentException | IllegalStateException ex) {
+				catch (RuntimeException ex) {
 					logger.debug("Could not fetch {}: {}; falling back to search snippet", url, ex.getMessage());
 				}
 			}
