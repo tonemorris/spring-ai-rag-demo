@@ -1,6 +1,14 @@
-# Spring AI RAG Demo
+# Morris AI Chat: Spring AI RAG Demo
 
 A small Spring Boot application showing **hybrid RAG** with Spring AI and a local Ollama LLM. The app embeds text documents into a PostgreSQL `pgvector` store and uses a **LangChain4j RAG pipeline** to orchestrate internet research (query → web search → automatic page fetch → content injection). Neither the user nor the model ever has to supply a web address: URLs are discovered from search results inside the pipeline.
+
+## Features
+
+- Answers from local text, PDF and Excel documents, with source excerpts
+- Falls back to web research when no local document matches
+- Lets you pick any installed Ollama chat model for each question
+- **Stop** button to cancel a question in progress
+- React chat UI with example questions, New session and dark/light modes
 
 ## Stack
 
@@ -130,9 +138,15 @@ npm run dev
 
 Open http://localhost:5173. The Vite dev server proxies `/api` to `http://localhost:8080`, so keep the Spring Boot app running.
 
-Use the **🌐 Web on / Web off** button in the header to toggle internet access per question (saved in `localStorage`, on by default). With **Web on**, the LangChain4j pipeline automatically searches the web and fetches the top pages for each question and searches pgvector with your question; with **Web off**, it answers from the local documents only.
+Use the **🌐 Web on / Web off** button in the input box to toggle internet access (saved in `localStorage`, on by default). The app always searches your documents first. With **Web on**, it searches the web only when no document matches; with **Web off**, it never searches the web. If retrieval finds nothing to use, the model may answer from its own training knowledge and is instructed to say so.
 
-Use **+ New session** in the header to clear the conversation, dismiss any error, and start a fresh session (the short session ID in the composer changes). An in-flight question is cancelled when starting a new session.
+Use the **Model** menu to choose which installed Ollama model answers. Run `ollama pull <model>` and refresh the page to add one. Models with `embed` in their name are hidden.
+
+While a question is running, **Stop** replaces **Ask**. It cancels the browser request, asks the server to interrupt the work, and puts your question back in the input box.
+
+On an empty chat, click one of the example questions to send it.
+
+Use **+ New session** in the header to clear the conversation and start fresh. A question in progress is cancelled.
 
 Use the **Dark mode / Light mode** button in the header to switch themes. The choice is saved in `localStorage`; on the first visit the app follows your system `prefers-color-scheme` setting.
 
@@ -176,6 +190,16 @@ Example response:
 }
 ```
 
+Optional request fields are `model` (an installed Ollama model) and `requestId` (any unique string, needed to cancel).
+
+List installed chat models, or cancel a running question:
+
+```shell
+curl -sS http://localhost:8080/api/rag/models
+
+curl -sS -X DELETE http://localhost:8080/api/rag/ask/YOUR_REQUEST_ID
+```
+
 Add a document:
 
 ```shell
@@ -203,6 +227,7 @@ src/main/java/com/example/rag
 └── web          # LangChain4j web pipeline, WebSearchEngine adapter, REST clients, and page fetcher
 
 src/main/resources/documents
+├── fde.txt
 ├── monthly-bills.xlsx
 ├── pdf-loading.pdf
 ├── rag.txt
