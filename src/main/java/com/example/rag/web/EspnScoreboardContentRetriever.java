@@ -42,7 +42,7 @@ public class EspnScoreboardContentRetriever implements ContentRetriever {
 	private static final Pattern SCHEDULE_INTENT = Pattern.compile(
 			"(?i)\\b(schedule|games?|matchups?|scores?|results?|tipoff|tip-off|played|playing|match)\\b");
 
-	private static final Pattern CHRISTMAS = Pattern.compile("(?i)(christmas|xmas|dec(?:ember)?\\s+25(?:st)?|12/25)");
+	private static final Pattern CHRISTMAS = Pattern.compile("(?i)(christ?mas|xmas|dec(?:ember)?\\s+25(?:st)?|12/25)");
 
 	private static final Pattern EXPLICIT_DATE = Pattern.compile(
 			"(?i)\\b(january|february|march|april|may|june|july|august|september|october|november|december)"

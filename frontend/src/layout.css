@@ -1,0 +1,52 @@
+/* One centered column: header, messages and composer share the same edges. */
+.app { width: 100%; max-width: 800px; margin-inline: auto; padding-inline: 16px; box-sizing: border-box; }
+.message { max-width: 100%; box-sizing: border-box; }
+.message.assistant { width: 100%; }
+.message.user { max-width: 85%; }
+
+/* Slim top bar */
+.header { margin: 0 0 16px; padding: 0 0 12px; border-bottom: 1px solid var(--line); }
+.header-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.header h1 { margin: 0; font-size: 20px; line-height: 1.3; letter-spacing: 0; }
+
+/* Slide-out navigation */
+.menu-toggle { min-width: 42px; padding-inline: 10px; font-size: 18px; }
+.drawer-backdrop { position: fixed; inset: 0; z-index: 20; border: 0; padding: 0; background: rgba(10, 18, 13, 0.42); opacity: 0; visibility: hidden; transition: opacity 180ms ease, visibility 180ms ease; cursor: default; }
+.drawer-backdrop-open { opacity: 1; visibility: visible; }
+.navigation-drawer { position: fixed; inset: 0 auto 0 0; z-index: 21; width: min(320px, 86vw); padding: 20px; background: var(--panel); border-right: 1px solid var(--line); box-shadow: 0 12px 32px rgba(0, 0, 0, 0.18); transform: translateX(-105%); transition: transform 220ms ease; }
+.navigation-drawer-open { transform: translateX(0); }
+.drawer-heading { display: flex; align-items: center; justify-content: space-between; padding-bottom: 16px; border-bottom: 1px solid var(--line); color: var(--muted); font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
+.drawer-close { border: 0; padding: 2px 8px; background: transparent; color: var(--ink); font-size: 24px; cursor: pointer; }
+.drawer-links { display: grid; gap: 8px; padding-top: 16px; }
+.drawer-links a, .drawer-links button { display: block; width: 100%; border: 0; border-radius: 10px; padding: 12px; background: transparent; color: var(--ink); font: inherit; font-weight: 600; text-align: left; text-decoration: none; cursor: pointer; }
+.drawer-links a:hover, .drawer-links button:hover { background: var(--accent-soft); color: var(--accent); }
+.drawer-links a:focus-visible, .drawer-links button:focus-visible, .drawer-close:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.session-history { display: flex; min-height: 0; flex-direction: column; margin-top: 22px; border-top: 1px solid var(--line); padding-top: 18px; }
+.session-history h2 { margin: 0 0 10px; color: var(--muted); font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; }
+.session-list { display: grid; gap: 4px; overflow-y: auto; }
+.session-item { display: grid; gap: 3px; width: 100%; border: 0; border-radius: 10px; padding: 10px 12px; background: transparent; color: var(--ink); text-align: left; cursor: pointer; }
+.session-item:hover, .session-item-active { background: var(--accent-soft); }
+.session-item-active .session-title { color: var(--accent); }
+.session-title { overflow: hidden; font-size: 13px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.session-item time { color: var(--muted); font-size: 11px; }
+.session-item:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+
+/* Everything about a question lives in one box */
+.composer-box { border: 1px solid var(--line); border-radius: 16px; background: var(--toggle-bg); padding: 8px; }
+.composer-box:focus-within { border-color: var(--accent); }
+.composer-box .input { display: block; width: 100%; box-sizing: border-box; border: 0; background: transparent; box-shadow: none; outline: none; resize: none; }
+.composer-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+.composer-tools label { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); }
+.composer-tools select { width: auto; max-width: 220px; }
+.composer-tools .send { margin-left: auto; width: auto; padding: 8px 20px; }
+
+/* Empty state */
+.welcome { margin: auto; text-align: center; padding: 24px 0; }
+.welcome h2 { margin: 0 0 8px; font-size: 26px; color: var(--ink); }
+.welcome p { margin: 0 0 20px; color: var(--muted); }
+.examples { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.examples button { white-space: normal; }
+
+@media (prefers-reduced-motion: reduce) {
+  .drawer-backdrop, .navigation-drawer { transition: none; }
+}

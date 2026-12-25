@@ -100,3 +100,16 @@ button, input, textarea { font: inherit; }
 .session-id { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .error { color: var(--error); }
 @media (max-width: 700px) { .app { padding: 20px 14px 16px; } .header h1 { font-size: 32px; } .composer-row { flex-direction: column; align-items: stretch; } .send { width: 100%; } .composer-meta { flex-direction: column; gap: 6px; } }
+
+.typing { display: flex; gap: 5px; padding: 8px 0 4px; }
+.typing span { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); animation: typing-bounce 1.2s infinite ease-in-out; }
+.typing span:nth-child(2) { animation-delay: 0.15s; }
+.typing span:nth-child(3) { animation-delay: 0.3s; }
+@keyframes typing-bounce {
+  0%, 60%, 100% { transform: translateY(0); opacity: 0.4; }
+  30% { transform: translateY(-6px); opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) { .typing span { animation: none; } }
+.typing { align-items: center; color: var(--muted); }
+.composer-meta label { display: flex; align-items: center; gap: 8px; }
+.composer-meta select { width: auto; max-width: 240px; }
