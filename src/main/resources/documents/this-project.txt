@@ -1,5 +1,16 @@
-This demo exposes POST /api/rag/ask with a JSON body containing a question. The answer response includes the generated answer and the source documents used as context.
+Morris AI Chat is a hybrid retrieval-augmented generation (RAG) app that answers questions from your own documents, optionally combined with live web research, and shows the sources it used, and it runs its language models locally through Ollama.
 
-Use POST /api/rag/documents with source and text fields to add another document to the in-memory vector store. New documents are available to later questions immediately.
+How it works
 
-The vector store is in memory and is rebuilt from files in src/main/resources/documents at startup. It uses a local Ollama server, so you need Ollama running with the configured chat and embedding models before starting the application. Optional environment variables are OLLAMA_BASE_URL, OLLAMA_CHAT_MODEL, OLLAMA_EMBEDDING_MODEL, RAG_TOP_K, and RAG_SIMILARITY_THRESHOLD.
+At startup it reads text, PDF and Excel files, splits them into chunks, turns each chunk into an embedding and stores it in PostgreSQL with pgvector.
+When you ask a question, it finds the chunks closest in meaning.
+With Web on, it also searches the internet and fetches the top pages.
+The model answers using that context, and the app lists the document excerpts and web links.
+
+Stack: Java 17, Spring Boot, Spring AI, LangChain4j for the web research pipeline, Ollama, pgvector and a React frontend.
+
+What it demonstrates
+
+Restarting doesn't duplicate the seeded documents, because each chunk gets a predictable ID.
+The web page fetcher blocks private and local addresses, a safeguard against server-side request forgery.
+The patches from this chat add a Stop button that interrupts work on the server, model switching and a cleaner interface.

@@ -16,6 +16,35 @@ function normalizeSources(sources) {
 const THEME_STORAGE_KEY = 'rag-chat-theme'
 const WEB_ACCESS_STORAGE_KEY = 'rag-chat-web-access'
 const MODEL_STORAGE_KEY = 'rag-chat-model'
+const SESSION_STORAGE_KEY = 'rag-chat-sessions'
+
+function createSession() {
+  return { id: createSessionId(), title: 'New session', messages: [], updatedAt: Date.now() }
+}
+
+function loadSessionState() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(SESSION_STORAGE_KEY) || 'null')
+    if (saved && Array.isArray(saved.sessions)) {
+      const sessions = saved.sessions.filter((session) =>
+        session &&
+        typeof session.id === 'string' &&
+        Array.isArray(session.messages) &&
+        Number.isFinite(session.updatedAt),
+      )
+      if (sessions.length > 0) {
+        const activeSessionId = sessions.some((session) => session.id === saved.activeSessionId)
+          ? saved.activeSessionId
+          : sessions[0].id
+        return { sessions, activeSessionId }
+      }
+    }
+  } catch {
+    // Start with an empty session if saved history is unavailable or invalid.
+  }
+  const session = createSession()
+  return { sessions: [session], activeSessionId: session.id }
+}
 
 function initialModel() {
   try {
@@ -47,18 +76,45 @@ function createSessionId() {
 }
 
 export default function App() {
-  const [messages, setMessages] = useState(initialMessages)
+  const [sessionState, setSessionState] = useState(loadSessionState)
   const [question, setQuestion] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [theme, setTheme] = useState(initialTheme)
   const [webAccess, setWebAccess] = useState(initialWebAccess)
-  const [sessionId, setSessionId] = useState(createSessionId)
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [models, setModels] = useState([])
   const [model, setModel] = useState(initialModel)
   const endRef = useRef(null)
   const requestRef = useRef(null)
+  const { sessions, activeSessionId } = sessionState
+  const activeSession = sessions.find((session) => session.id === activeSessionId) || sessions[0]
+  const messages = activeSession?.messages || initialMessages
+  const sessionId = activeSession?.id || ''
+  const sortedSessions = [...sessions].sort((first, second) => second.updatedAt - first.updatedAt)
+
+  function updateSessionMessages(id, update) {
+    setSessionState((current) => ({
+      ...current,
+      sessions: current.sessions.map((session) => {
+        if (session.id !== id) return session
+        const nextMessages = update(session.messages)
+        const firstQuestion = nextMessages.find((message) => message.role === 'user')?.text
+        const title = firstQuestion
+          ? `${firstQuestion.slice(0, 42)}${firstQuestion.length > 42 ? '…' : ''}`
+          : session.title
+        return { ...session, messages: nextMessages, title, updatedAt: Date.now() }
+      }),
+    }))
+  }
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(sessionState))
+    } catch {
+      // Keep the current session usable if browser storage is unavailable.
+    }
+  }, [sessionState])
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme
@@ -108,11 +164,12 @@ export default function App() {
 
   function cancelQuestion() {
     const text = requestRef.current?.question
+    const requestSessionId = activeSessionId
     abortRequest()
     setLoading(false)
     // Put the question back so it can be edited or sent to another model.
     setQuestion((draft) => draft || text || '')
-    setMessages((prev) => [...prev, { role: 'assistant', text: 'Question cancelled.' }])
+    updateSessionMessages(requestSessionId, (prev) => [...prev, { role: 'assistant', text: 'Question cancelled.' }])
   }
 
   useEffect(() => () => requestRef.current?.abort(), [])
@@ -139,6 +196,7 @@ export default function App() {
     const trimmed = text.trim()
     if (!trimmed || loading) return
 
+    const requestSessionId = activeSessionId
     const controller = new AbortController()
     controller.requestId = createSessionId()
     controller.question = trimmed
@@ -146,7 +204,7 @@ export default function App() {
 
     setError('')
     setQuestion('')
-    setMessages((prev) => [...prev, { role: 'user', text: trimmed }])
+    updateSessionMessages(requestSessionId, (prev) => [...prev, { role: 'user', text: trimmed }])
     setLoading(true)
 
     try {
@@ -163,7 +221,8 @@ export default function App() {
         throw new Error(message)
       }
 
-      setMessages((prev) => [
+      if (requestRef.current !== controller) return
+      updateSessionMessages(requestSessionId, (prev) => [
         ...prev,
         {
           role: 'assistant',
@@ -185,11 +244,25 @@ export default function App() {
 
   function startNewSession() {
     abortRequest()
-    setMessages(initialMessages)
     setQuestion('')
     setError('')
     setLoading(false)
-    setSessionId(createSessionId())
+    const session = createSession()
+    setSessionState((current) => ({
+      sessions: [session, ...current.sessions],
+      activeSessionId: session.id,
+    }))
+  }
+
+  function selectSession(id) {
+    if (id !== activeSessionId) {
+      abortRequest()
+      setQuestion('')
+      setError('')
+      setLoading(false)
+      setSessionState((current) => ({ ...current, activeSessionId: id }))
+    }
+    setSidebarOpen(false)
   }
 
   function goHome() {
@@ -269,6 +342,26 @@ export default function App() {
             + New session
           </button>
         </nav>
+        <div className="session-history">
+          <h2>Recent sessions</h2>
+          <div className="session-list">
+            {sortedSessions.map((session) => (
+              <button
+                key={session.id}
+                type="button"
+                className={`session-item${session.id === activeSessionId ? ' session-item-active' : ''}`}
+                onClick={() => selectSession(session.id)}
+                aria-current={session.id === activeSessionId ? 'page' : undefined}
+                title={session.title}
+              >
+                <span className="session-title">{session.title}</span>
+                <time dateTime={new Date(session.updatedAt).toISOString()}>
+                  {new Date(session.updatedAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}
+                </time>
+              </button>
+            ))}
+          </div>
+        </div>
       </aside>
 
       <main className="chat" aria-live="polite">
