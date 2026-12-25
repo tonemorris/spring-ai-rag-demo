@@ -21,8 +21,10 @@ import org.springframework.util.StringUtils;
 
 import com.example.rag.api.AddDocumentResponse;
 import com.example.rag.api.AnswerResponse;
+import com.example.rag.api.DownloadLink;
 import com.example.rag.api.Source;
 import com.example.rag.config.RagProperties;
+import com.example.rag.document.DocumentDownloadService;
 import com.example.rag.web.WebResearchPipeline;
 import com.example.rag.web.WebSearchProperties;
 import com.example.rag.web.WebSource;
@@ -67,14 +69,17 @@ public class RagService {
 
 	private final RagProperties ragProperties;
 
+	private final DocumentDownloadService downloadService;
+
 	public RagService(ChatClient chatClient, VectorStore vectorStore,
 			ObjectProvider<WebResearchPipeline> webPipelineProvider, WebSearchProperties webProperties,
-			RagProperties ragProperties) {
+			RagProperties ragProperties, DocumentDownloadService downloadService) {
 		this.chatClient = chatClient;
 		this.vectorStore = vectorStore;
 		this.webPipelineProvider = webPipelineProvider;
 		this.webProperties = webProperties;
 		this.ragProperties = ragProperties;
+		this.downloadService = downloadService;
 	}
 
 	public AnswerResponse answer(String question) {
@@ -149,12 +154,17 @@ public class RagService {
 		if (sources.isEmpty()) {
 			answer = "(From model knowledge, not your documents or the web)\n\n" + answer;
 		}
-		return new AnswerResponse(answer, sources);
+		List<DownloadLink> downloads = this.downloadService.downloadsForQuestion(question, documents);
+		return new AnswerResponse(answer, sources, downloads);
 	}
 
 	private List<Source> toSources(List<Document> documents) {
 		return documents.stream()
-			.map(document -> new Source(sourceName(document), excerpt(document.getText()), document.getScore()))
+			.map(document -> {
+				String name = sourceName(document);
+				return new Source(name, excerpt(document.getText()), document.getScore(), null, "document",
+						this.downloadService.downloadUrl(name));
+			})
 			.toList();
 	}
 

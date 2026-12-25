@@ -1,4 +1,4 @@
-# Morris AI Chat: Spring AI RAG Demo
+# AskMorris: Spring AI RAG Demo
 
 A small Spring Boot application showing **hybrid RAG** with Spring AI and a local Ollama LLM. The app embeds text documents into a PostgreSQL `pgvector` store and uses a **LangChain4j RAG pipeline** to orchestrate internet research (query → web search → automatic page fetch → content injection). Neither the user nor the model ever has to supply a web address: URLs are discovered from search results inside the pipeline.
 
@@ -183,16 +183,19 @@ Example response:
       "excerpt": "Spring AI provides portable abstractions for model calling...",
       "score": 0.8123,
       "url": null,
-      "type": "document"
+      "type": "document",
+      "downloadUrl": null
     },
     {
       "source": "Spring AI Reference",
       "excerpt": "Spring AI 2.1.1 requires Java 17 or later...",
       "score": null,
       "url": "https://docs.spring.io/spring-ai/reference/",
-      "type": "web"
+      "type": "web",
+      "downloadUrl": null
     }
-  ]
+  ],
+  "downloads": []
 }
 ```
 
@@ -210,6 +213,15 @@ Upload a file:
 
 ```shell
 curl -sS http://localhost:8080/api/rag/documents/upload -F "file=@notes.txt"
+```
+
+Downloading spreadsheets and other local files:
+
+When a question asks to download a spreadsheet (for example, "Download the spreadsheet" or "Download monthly-bills.xlsx"), `/api/rag/ask` returns matching files in `downloads` and attach a `downloadUrl` to document sources. The React frontend shows a **Download** button for those files. Uploaded files are stored in `rag.upload-dir` (default `${java.io.tmpdir}/askmorris-uploads`) so they can be downloaded later; seeded files are served from `src/main/resources/documents`.
+
+```shell
+curl -sS http://localhost:8080/api/rag/documents
+curl -OJ http://localhost:8080/api/rag/documents/monthly-bills.xlsx/download
 ```
 
 Add a document:

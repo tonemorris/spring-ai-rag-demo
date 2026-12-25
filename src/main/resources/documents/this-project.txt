@@ -1,4 +1,4 @@
-Morris AI Chat is a hybrid retrieval-augmented generation (RAG) app that answers questions from your own documents, optionally combined with live web research, and shows the sources it used, and it runs its language models locally through Ollama.
+AskMorris is a hybrid retrieval-augmented generation (RAG) app that answers questions from your own documents, optionally combined with live web research, and shows the sources it used, and it runs its language models locally through Ollama.
 
 How it works
 

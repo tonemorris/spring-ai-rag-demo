@@ -10,7 +10,53 @@ const EXAMPLE_QUESTIONS = [
 
 function normalizeSources(sources) {
   if (!Array.isArray(sources)) return []
-  return sources.filter((s) => s && (typeof s.source === 'string' || typeof s.url === 'string'))
+  return sources
+    .filter((s) => s && (typeof s.source === 'string' || typeof s.url === 'string'))
+    .map((s) => ({ ...s, downloadUrl: typeof s.downloadUrl === 'string' ? s.downloadUrl : null }))
+}
+
+function formatSize(bytes) {
+  if (typeof bytes !== 'number' || bytes < 0) return ''
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+}
+
+function asksForSpreadsheetDownload(text) {
+  if (typeof text !== 'string') return false
+  const asksToDownload = /\b(download|export|save|send me|give me|attach|share|provide me|grab|fetch me)\b/i.test(text)
+  const mentionsSpreadsheet = /\b(spreadsheet|spreadsheets|excel|xlsx|xls|csv|workbook|worksheets?|sheets?)\b/i.test(text)
+  return asksToDownload && mentionsSpreadsheet
+}
+
+function messageDownloads(message, availableFiles) {
+  const links = Array.isArray(message.downloads) ? message.downloads : []
+  if (!asksForSpreadsheetDownload(message.question)) return links
+  const lower = message.question.toLowerCase()
+  const spreadsheets = availableFiles.filter((file) => file.type === 'spreadsheet')
+  const named = spreadsheets.filter((file) => lower.includes(file.source.toLowerCase()))
+  const candidates = named.length > 0 ? named : spreadsheets
+  const seen = new Set(links.map((link) => link.url))
+  return [...links, ...candidates.filter((file) => !seen.has(file.url))]
+}
+
+function DownloadButtons({ message, question, availableFiles }) {
+  const downloads = messageDownloads({ ...message, question }, availableFiles)
+  if (downloads.length === 0) return null
+  return (
+    <div className="downloads">
+      <div className="downloads-heading">Download</div>
+      <div className="downloads-list">
+        {downloads.map((file) => (
+          <a key={file.url} className="download-link" href={file.url} download={file.source}>
+            <span aria-hidden="true">⬇</span>
+            <span className="download-name">{file.source}</span>
+            {typeof file.size === 'number' && <span className="download-size">{formatSize(file.size)}</span>}
+          </a>
+        ))}
+      </div>
+    </div>
+  )
 }
 
 const THEME_STORAGE_KEY = 'rag-chat-theme'
@@ -103,6 +149,7 @@ export default function App() {
   const [copiedIndex, setCopiedIndex] = useState(null)
   const [uploadStatus, setUploadStatus] = useState('')
   const [uploading, setUploading] = useState(false)
+  const [availableFiles, setAvailableFiles] = useState([])
   const [visibleSessions, setVisibleSessions] = useState(SESSION_PAGE_SIZE)
   const fileRef = useRef(null)
   const endRef = useRef(null)
@@ -153,6 +200,17 @@ export default function App() {
     }
   }, [webAccess])
 
+  function refreshFiles() {
+    fetch('/api/rag/documents')
+      .then((response) => (response.ok ? response.json() : Promise.reject(new Error())))
+      .then((files) => setAvailableFiles(Array.isArray(files) ? files : []))
+      .catch(() => setAvailableFiles([]))
+  }
+
+  useEffect(() => {
+    refreshFiles()
+  }, [])
+
   useEffect(() => {
     fetch('/api/rag/models')
       .then((response) => (response.ok ? response.json() : Promise.reject(new Error())))
@@ -183,12 +241,15 @@ export default function App() {
   }
 
   async function copyQuestion(text, index) {
+    // Fill the box first, so it works even if the clipboard is blocked.
+    setQuestion(text)
+    document.getElementById('question')?.focus()
     try {
       await navigator.clipboard.writeText(text)
       setCopiedIndex(index)
       setTimeout(() => setCopiedIndex(null), 1500)
     } catch {
-      // Clipboard access can be blocked; the text can still be selected by hand.
+      // Clipboard access can be blocked; the question is already in the box.
     }
   }
 
@@ -210,6 +271,7 @@ export default function App() {
         results.push(`Could not add ${file.name} (${err.message})`)
       }
     }
+    if (results.some((result) => result.startsWith('Added '))) refreshFiles()
     setUploadStatus(results.join('. '))
     setUploading(false)
   }
@@ -279,8 +341,10 @@ export default function App() {
         {
           role: 'assistant',
           model,
+          question: trimmed,
           text: payload?.answer || '(empty answer)',
           sources: normalizeSources(payload?.sources),
+          downloads: Array.isArray(payload?.downloads) ? payload.downloads : [],
         },
       ])
     } catch (err) {
@@ -334,13 +398,17 @@ export default function App() {
   }
 
   const nextTheme = theme === 'dark' ? 'light' : 'dark'
+  const spreadsheetExample = availableFiles.find((file) => file.type === 'spreadsheet')
+  const exampleQuestions = spreadsheetExample
+    ? [...EXAMPLE_QUESTIONS, `Download ${spreadsheetExample.source}`]
+    : EXAMPLE_QUESTIONS
 
   return (
     <div className="app">
       <header id="home" className="header">
         <div className="header-row">
           <div>
-            <h1>Morris AI Chat</h1>
+            <h1>AskMorris AI</h1>
           </div>
           <div className="header-actions">
             <button
@@ -457,7 +525,7 @@ export default function App() {
             <h2>What would you like to know?</h2>
             <p>Ask about your documents or the web.</p>
             <div className="examples">
-              {EXAMPLE_QUESTIONS.map((example) => (
+              {exampleQuestions.map((example) => (
                 <button key={example} type="button" className="header-button" onClick={() => sendQuestion(example)}>
                   {example}
                 </button>
@@ -469,6 +537,13 @@ export default function App() {
           <article key={index} className={`message ${message.role}`}>
             <div className="role">{message.role === 'user' ? 'You' : message.model ? `Assistant · ${message.model}` : 'Assistant'}</div>
             <p className="text">{message.text}</p>
+            {message.role === 'assistant' && (
+              <DownloadButtons
+                message={message}
+                question={message.question || messages[index - 1]?.text}
+                availableFiles={availableFiles}
+              />
+            )}
             {message.role === 'user' && (
               <div className="message-actions">
                 <button
@@ -513,6 +588,11 @@ export default function App() {
                           <span className={`source-type ${source.type === 'web' ? 'source-type-web' : ''}`}>
                             {source.type === 'web' ? 'web' : 'document'}
                           </span>
+                          {source.downloadUrl && (
+                            <a className="source-download" href={source.downloadUrl} download={source.source}>
+                              ⬇ Download
+                            </a>
+                          )}
                         </span>
                       </div>
                       {source.excerpt && <p className="source-excerpt">{source.excerpt}</p>}

@@ -88,6 +88,16 @@ button, input, textarea { font: inherit; }
 .source-type { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; padding: 2px 7px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); white-space: nowrap; }
 .source-type-web { background: var(--user); color: var(--ink); }
 .source-excerpt { margin: 6px 0 0; font-size: 13px; line-height: 1.5; }
+.source-download { font-size: 12px; font-weight: 600; color: var(--accent); text-decoration: none; white-space: nowrap; }
+.source-download:hover { text-decoration: underline; }
+.downloads { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--line); }
+.downloads-heading { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); margin-bottom: 8px; }
+.downloads-list { display: flex; flex-wrap: wrap; gap: 8px; }
+.download-link { display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; border: 1px solid var(--accent); border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 13px; font-weight: 600; text-decoration: none; }
+.download-link:hover { background: var(--accent); color: var(--button-text); }
+.download-link:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.download-name { word-break: break-word; }
+.download-size { font-size: 12px; font-weight: 400; opacity: 0.8; }
 .composer { position: sticky; bottom: 0; background: var(--composer-bg); backdrop-filter: blur(6px); padding: 14px 0 8px; border-top: 1px solid var(--line); }
 .label { display: block; font-size: 13px; font-weight: 600; color: var(--muted); margin-bottom: 8px; }
 .composer-row { display: flex; gap: 12px; align-items: flex-end; }

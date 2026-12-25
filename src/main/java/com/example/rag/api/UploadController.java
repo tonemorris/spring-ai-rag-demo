@@ -21,6 +21,7 @@ import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.example.rag.config.RagProperties;
+import com.example.rag.document.DocumentDownloadService;
 
 /** Adds an uploaded file to the vector store so later questions can use it. */
 @RestController
@@ -32,9 +33,13 @@ public class UploadController {
 
 	private final RagProperties properties;
 
-	public UploadController(VectorStore vectorStore, RagProperties properties) {
+	private final DocumentDownloadService downloadService;
+
+	public UploadController(VectorStore vectorStore, RagProperties properties,
+			DocumentDownloadService downloadService) {
 		this.vectorStore = vectorStore;
 		this.properties = properties;
+		this.downloadService = downloadService;
 	}
 
 	@PostMapping("/api/rag/documents/upload")
@@ -44,9 +49,10 @@ public class UploadController {
 		if (!ALLOWED.contains(extension)) {
 			throw new ResponseStatusException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "Unsupported file type");
 		}
+		byte[] bytes = file.getBytes();
 
 		List<Document> documents = new ArrayList<>();
-		for (Document parsed : new TikaDocumentReader(new ByteArrayResource(file.getBytes())).get()) {
+		for (Document parsed : new TikaDocumentReader(new ByteArrayResource(bytes)).get()) {
 			if (StringUtils.hasText(parsed.getText())) {
 				documents.add(Document.builder()
 					.text(parsed.getText())
@@ -69,6 +75,7 @@ public class UploadController {
 		FilterExpressionBuilder filter = new FilterExpressionBuilder();
 		this.vectorStore.delete(filter.and(filter.eq("source", name), filter.eq("kind", "upload")).build());
 		this.vectorStore.add(chunks);
+		this.downloadService.saveUpload(name, bytes);
 
 		return new Uploaded(name, chunks.size());
 	}

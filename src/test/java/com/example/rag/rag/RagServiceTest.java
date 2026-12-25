@@ -11,10 +11,12 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.nio.file.Path;
 import java.util.List;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.mockito.ArgumentCaptor;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.messages.AssistantMessage;
@@ -28,6 +30,7 @@ import org.springframework.beans.factory.ObjectProvider;
 
 import com.example.rag.api.AnswerResponse;
 import com.example.rag.config.RagProperties;
+import com.example.rag.document.DocumentDownloadService;
 import com.example.rag.web.WebResearchPipeline;
 import com.example.rag.web.WebSearchProperties;
 import com.example.rag.web.WebSource;
@@ -45,13 +48,17 @@ class RagServiceTest {
 
 	private final WebResearchPipeline webPipeline = mock(WebResearchPipeline.class);
 
+	@TempDir
+	Path uploadDir;
+
 	private RagService service;
 
 	@BeforeEach
 	void setUp() {
 		when(this.webPipelineProvider.getIfAvailable()).thenReturn(this.webPipeline);
 		this.service = new RagService(this.chatClient, this.vectorStore, this.webPipelineProvider, this.webProperties,
-				new RagProperties(4, 0.3, null, null, null, 600, 100, false));
+				new RagProperties(4, 0.3, null, null, null, 600, 100, false),
+				new DocumentDownloadService(this.uploadDir));
 	}
 
 	@Test
@@ -180,6 +187,35 @@ class RagServiceTest {
 		verify(this.webPipelineProvider, never()).getIfAvailable();
 	}
 
+
+	@Test
+	void answerOffersSpreadsheetDownloadWhenAsked() throws Exception {
+		String spreadsheet = "bills.xlsx";
+		java.nio.file.Files.write(this.uploadDir.resolve(spreadsheet), "a,b\n1,2\n".getBytes());
+		Document document = Document.builder()
+			.id("seed:bills.xlsx")
+			.text("January electricity bill")
+			.metadata("source", spreadsheet)
+			.build();
+		when(this.vectorStore.similaritySearch(any(SearchRequest.class))).thenReturn(List.of(document));
+		ChatResponse response = ChatResponse.builder()
+			.generations(List.of(new Generation(new AssistantMessage("Here is the spreadsheet"))))
+			.build();
+		ChatClient.ChatClientRequestSpec spec = this.chatClient.prompt();
+		when(spec.system(anyString())).thenReturn(spec);
+		when(spec.user(anyString())).thenReturn(spec);
+		when(spec.stream().chatResponse()).thenReturn(reactor.core.publisher.Flux.just(response));
+
+		AnswerResponse result = this.service.answer("Download the spreadsheet", false);
+
+		assertThat(result.downloads()).singleElement().satisfies(download -> {
+			assertThat(download.source()).isEqualTo(spreadsheet);
+			assertThat(download.url()).isEqualTo("/api/rag/documents/bills.xlsx/download");
+			assertThat(download.type()).isEqualTo("spreadsheet");
+		});
+		assertThat(result.sources()).singleElement().satisfies(source ->
+				assertThat(source.downloadUrl()).isEqualTo("/api/rag/documents/bills.xlsx/download"));
+	}
 
 	@Test
 	void addDocumentWritesMetadataAndReturnsId() {
