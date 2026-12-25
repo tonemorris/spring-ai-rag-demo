@@ -13,7 +13,7 @@
 .menu-toggle { min-width: 42px; padding-inline: 10px; font-size: 18px; }
 .drawer-backdrop { position: fixed; inset: 0; z-index: 20; border: 0; padding: 0; background: rgba(10, 18, 13, 0.42); opacity: 0; visibility: hidden; transition: opacity 180ms ease, visibility 180ms ease; cursor: default; }
 .drawer-backdrop-open { opacity: 1; visibility: visible; }
-.navigation-drawer { position: fixed; inset: 0 auto 0 0; z-index: 21; width: min(320px, 86vw); padding: 20px; background: var(--panel); border-right: 1px solid var(--line); box-shadow: 0 12px 32px rgba(0, 0, 0, 0.18); transform: translateX(-105%); transition: transform 220ms ease; }
+.navigation-drawer { display: flex; flex-direction: column; position: fixed; inset: 0 auto 0 0; z-index: 21; width: min(320px, 86vw); padding: 20px; background: var(--panel); border-right: 1px solid var(--line); box-shadow: 0 12px 32px rgba(0, 0, 0, 0.18); transform: translateX(-105%); transition: transform 220ms ease; }
 .navigation-drawer-open { transform: translateX(0); }
 .drawer-heading { display: flex; align-items: center; justify-content: space-between; padding-bottom: 16px; border-bottom: 1px solid var(--line); color: var(--muted); font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
 .drawer-close { border: 0; padding: 2px 8px; background: transparent; color: var(--ink); font-size: 24px; cursor: pointer; }
@@ -22,14 +22,22 @@
 .drawer-links a:hover, .drawer-links button:hover { background: var(--accent-soft); color: var(--accent); }
 .drawer-links a:focus-visible, .drawer-links button:focus-visible, .drawer-close:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 .session-history { display: flex; min-height: 0; flex-direction: column; margin-top: 22px; border-top: 1px solid var(--line); padding-top: 18px; }
-.session-history h2 { margin: 0 0 10px; color: var(--muted); font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; }
-.session-list { display: grid; gap: 4px; overflow-y: auto; }
-.session-item { display: grid; gap: 3px; width: 100%; border: 0; border-radius: 10px; padding: 10px 12px; background: transparent; color: var(--ink); text-align: left; cursor: pointer; }
-.session-item:hover, .session-item-active { background: var(--accent-soft); }
-.session-item-active .session-title { color: var(--accent); }
-.session-title { overflow: hidden; font-size: 13px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
-.session-item time { color: var(--muted); font-size: 11px; }
-.session-item:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.session-history h2 { margin: 0 0 4px; color: var(--ink); font-size: 15px; }
+.session-list { display: grid; min-height: 0; grid-auto-rows: max-content; grid-template-columns: minmax(0, 1fr); gap: 2px; overflow-y: auto; }
+.session-day { margin: 10px 10px 4px; color: var(--muted); font-size: 12px; font-weight: 500; }
+.session-item { display: flex; align-items: baseline; gap: 10px; width: 100%; border: 0; border-radius: 8px; padding: 8px 10px; background: transparent; color: var(--ink); text-align: left; cursor: pointer; }
+.session-item:hover { background: var(--accent-soft); }
+.session-item-active { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); }
+.session-item-active .session-title { color: var(--accent); font-weight: 600; }
+.session-title { flex: 1; min-width: 0; overflow: hidden; font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
+.session-item time { flex: none; color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.session-item:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+.session-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; border-top: 1px solid var(--line); padding-top: 12px; }
+.session-actions button { border: 1px solid var(--line); border-radius: 999px; padding: 5px 12px; background: transparent; color: var(--ink); font-size: 12px; cursor: pointer; }
+.session-actions button:hover { border-color: var(--accent); color: var(--accent); }
+.session-actions button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.session-actions .session-clear { margin-left: auto; border-color: transparent; color: var(--muted); }
+.session-actions .session-clear:hover { border-color: var(--error); color: var(--error); }
 
 /* Everything about a question lives in one box */
 .composer-box { border: 1px solid var(--line); border-radius: 16px; background: var(--toggle-bg); padding: 8px; }

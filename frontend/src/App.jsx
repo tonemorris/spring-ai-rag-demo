@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 
 const initialMessages = []
 
@@ -17,6 +17,21 @@ const THEME_STORAGE_KEY = 'rag-chat-theme'
 const WEB_ACCESS_STORAGE_KEY = 'rag-chat-web-access'
 const MODEL_STORAGE_KEY = 'rag-chat-model'
 const SESSION_STORAGE_KEY = 'rag-chat-sessions'
+const SESSION_PAGE_SIZE = 5
+
+function dayLabel(timestamp) {
+  const day = new Date(timestamp).toDateString()
+  const yesterday = new Date()
+  yesterday.setDate(yesterday.getDate() - 1)
+  if (day === new Date().toDateString()) return 'Today'
+  if (day === yesterday.toDateString()) return 'Yesterday'
+  return 'Earlier'
+}
+
+function sessionTime(timestamp) {
+  const options = dayLabel(timestamp) === 'Earlier' ? { month: 'short', day: 'numeric' } : { timeStyle: 'short' }
+  return new Date(timestamp).toLocaleString([], options)
+}
 
 function createSession() {
   return { id: createSessionId(), title: 'New session', messages: [], updatedAt: Date.now() }
@@ -88,6 +103,7 @@ export default function App() {
   const [copiedIndex, setCopiedIndex] = useState(null)
   const [uploadStatus, setUploadStatus] = useState('')
   const [uploading, setUploading] = useState(false)
+  const [visibleSessions, setVisibleSessions] = useState(SESSION_PAGE_SIZE)
   const fileRef = useRef(null)
   const endRef = useRef(null)
   const requestRef = useRef(null)
@@ -301,6 +317,17 @@ export default function App() {
     setSidebarOpen(false)
   }
 
+  function clearSessions() {
+    if (!window.confirm('Clear all recent sessions? This cannot be undone.')) return
+    abortRequest()
+    setQuestion('')
+    setError('')
+    setLoading(false)
+    setVisibleSessions(SESSION_PAGE_SIZE)
+    const session = createSession()
+    setSessionState({ sessions: [session], activeSessionId: session.id })
+  }
+
   function goHome() {
     setSidebarOpen(false)
     document.getElementById('home')?.scrollIntoView({ behavior: 'smooth' })
@@ -381,21 +408,45 @@ export default function App() {
         <div className="session-history">
           <h2>Recent sessions</h2>
           <div className="session-list">
-            {sortedSessions.map((session) => (
-              <button
-                key={session.id}
-                type="button"
-                className={`session-item${session.id === activeSessionId ? ' session-item-active' : ''}`}
-                onClick={() => selectSession(session.id)}
-                aria-current={session.id === activeSessionId ? 'page' : undefined}
-                title={session.title}
-              >
-                <span className="session-title">{session.title}</span>
-                <time dateTime={new Date(session.updatedAt).toISOString()}>
-                  {new Date(session.updatedAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}
-                </time>
+            {sortedSessions.slice(0, visibleSessions).map((session, index) => {
+              const label = dayLabel(session.updatedAt)
+              const newGroup = index === 0 || label !== dayLabel(sortedSessions[index - 1].updatedAt)
+              return (
+                <Fragment key={session.id}>
+                  {newGroup && <h3 className="session-day">{label}</h3>}
+                  <button
+                    type="button"
+                    className={`session-item${session.id === activeSessionId ? ' session-item-active' : ''}`}
+                    onClick={() => selectSession(session.id)}
+                    aria-current={session.id === activeSessionId ? 'page' : undefined}
+                    title={session.title}
+                  >
+                    <span className="session-title">{session.title}</span>
+                    <time dateTime={new Date(session.updatedAt).toISOString()}>{sessionTime(session.updatedAt)}</time>
+                  </button>
+                </Fragment>
+              )
+            })}
+          </div>
+          <div className="session-actions">
+            {sortedSessions.length > visibleSessions && (
+              <>
+                <button type="button" onClick={() => setVisibleSessions((count) => count + SESSION_PAGE_SIZE)}>
+                  Show more
+                </button>
+                <button type="button" onClick={() => setVisibleSessions(Infinity)}>
+                  Show all ({sortedSessions.length})
+                </button>
+              </>
+            )}
+            {visibleSessions > SESSION_PAGE_SIZE && sortedSessions.length > SESSION_PAGE_SIZE && (
+              <button type="button" onClick={() => setVisibleSessions(SESSION_PAGE_SIZE)}>
+                Show less
               </button>
-            ))}
+            )}
+            <button type="button" className="session-clear" onClick={clearSessions}>
+              Clear history
+            </button>
           </div>
         </div>
       </aside>
