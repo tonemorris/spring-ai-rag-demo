@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 
-const initialMessages = [
-  {
-    role: 'assistant',
-    text: 'Ask a question about the loaded documents or the live internet. Answers include the document and web sources used for context.',
-  },
+const initialMessages = []
+
+const EXAMPLE_QUESTIONS = [
+  'What is RAG?',
+  'What does this project do?',
+  'What is a forward deployed engineer?',
 ]
 
 function normalizeSources(sources) {
@@ -119,9 +120,13 @@ export default function App() {
     endRef.current?.scrollIntoView({ behavior: 'smooth' })
   }, [messages, loading])
 
-  async function askQuestion(e) {
+  function askQuestion(e) {
     e.preventDefault()
-    const trimmed = question.trim()
+    sendQuestion(question)
+  }
+
+  async function sendQuestion(text) {
+    const trimmed = text.trim()
     if (!trimmed || loading) return
 
     const controller = new AbortController()
@@ -184,19 +189,9 @@ export default function App() {
       <header className="header">
         <div className="header-row">
           <div>
-            <p className="eyebrow">Spring AI + pgvector</p>
             <h1>Morris AI Chat</h1>
           </div>
           <div className="header-actions">
-            <button
-              type="button"
-              className={`header-button${webAccess ? ' header-button-active' : ''}`}
-              onClick={() => setWebAccess((enabled) => !enabled)}
-              aria-pressed={webAccess}
-              title="Toggle internet access (hybrid search: vector DB + LangChain4j web pipeline)"
-            >
-              {webAccess ? '🌐 Web on' : '🌐 Web off'}
-            </button>
             <button
               type="button"
               className="header-button"
@@ -217,12 +212,22 @@ export default function App() {
             </button>
           </div>
         </div>
-        <p className="subhead">
-          Hybrid RAG frontend: answers combine the local pgvector documents with live web tools when Web on is enabled.
-        </p>
       </header>
 
       <main className="chat" aria-live="polite">
+        {messages.length === 0 && !loading && (
+          <section className="welcome">
+            <h2>What would you like to know?</h2>
+            <p>Ask about your documents or the web.</p>
+            <div className="examples">
+              {EXAMPLE_QUESTIONS.map((example) => (
+                <button key={example} type="button" className="header-button" onClick={() => sendQuestion(example)}>
+                  {example}
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
         {messages.map((message, index) => (
           <article key={index} className={`message ${message.role}`}>
             <div className="role">{message.role === 'user' ? 'You' : message.model ? `Assistant · ${message.model}` : 'Assistant'}</div>
@@ -271,7 +276,7 @@ export default function App() {
 
       <form className="composer" onSubmit={askQuestion}>
         <label className="label" htmlFor="question">Question</label>
-        <div className="composer-row">
+        <div className="composer-box">
           <textarea
             id="question"
             className="input"
@@ -286,16 +291,16 @@ export default function App() {
               }
             }}
           />
-          {loading ? (
-            <button key="stop" className="send" type="button" onClick={cancelQuestion}>Stop</button>
-          ) : (
-            <button key="ask" className="send" type="submit" disabled={!question.trim()}>Ask</button>
-          )}
-        </div>
-        <div className="composer-meta">
-          <span>
-            Enter to send, Shift+Enter for a new line. {webAccess ? 'Hybrid (documents + web).' : 'Documents only.'}
-          </span>
+          <div className="composer-tools">
+            <button
+              type="button"
+              className={`header-button${webAccess ? ' header-button-active' : ''}`}
+              onClick={() => setWebAccess((enabled) => !enabled)}
+              aria-pressed={webAccess}
+              title="Toggle internet access (hybrid search: vector DB + LangChain4j web pipeline)"
+            >
+              {webAccess ? '🌐 Web on' : '🌐 Web off'}
+            </button>
           {models.length > 0 && (
             <label>
               Model{' '}
@@ -305,6 +310,17 @@ export default function App() {
               </select>
             </label>
           )}
+          {loading ? (
+            <button key="stop" className="send" type="button" onClick={cancelQuestion}>Stop</button>
+          ) : (
+            <button key="ask" className="send" type="submit" disabled={!question.trim()}>Ask</button>
+          )}
+          </div>
+        </div>
+        <div className="composer-meta">
+          <span>
+            Enter to send, Shift+Enter for a new line. {webAccess ? 'Hybrid (documents + web).' : 'Documents only.'}
+          </span>
           <span className="session-id" title={`Session ${sessionId}`}>Session {sessionId.slice(0, 8)}</span>
           {error && <span className="error" role="alert">{error}</span>}
         </div>

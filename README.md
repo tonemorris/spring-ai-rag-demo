@@ -15,10 +15,9 @@ A small Spring Boot application showing **hybrid RAG** with Spring AI and a loca
 ## How it works
 
 1. At startup, `DocumentSeeder` reads files from `src/main/resources/documents`, splits them into chunks with Spring AI's `TokenTextSplitter`, embeds each chunk with the configured embedding model, and writes them to `PgVectorStore` (backed by PostgreSQL). Plain text files (`*.txt`) are loaded as whole documents, small PDFs (`*.pdf`) are read with Spring AI's `PagePdfDocumentReader` (one document per page), and small Excel workbooks (`*.xlsx`) are read with Spring AI's `TikaDocumentReader`. Every chunk stores its source metadata plus `parent_document_id`, `chunk_index`, and `total_chunks`. Deterministic UUID IDs (based on parent + chunk index) and cleanup of previously seeded IDs keep restarts idempotent.
-2. When web access is enabled, `POST /api/rag/ask` first runs the LangChain4j `WebResearchPipeline`: `DefaultRetrievalAugmentor` routes the question to `WebResearchContentRetriever`, which calls `LangChain4jWebSearchEngine` (REST search via Tavily, Brave, or the no-key Wikipedia + Google News RSS + stock-quote composite), then automatically fetches the full text of the top result URLs with `WebPageFetcher` and injects the found content into the user message. No URL is requested from the user or the model.
-3. `RagService` searches pgvector using only the original question, so web text never affects which local documents are retrieved.
-4. The retrieved documents and the web-augmented question are combined into one prompt and sent through a Spring AI `ChatClient`.
-5. The endpoint returns the generated answer along with both document excerpts and the web sources collected by the pipeline.
+2. For each `POST /api/rag/ask`, `RagService` searches pgvector using only the original question and the configured top-K and similarity threshold.
+3. If local documents match, they are sent to the Spring AI `ChatClient` as context and web search is skipped. If there are no local matches and web access is enabled, the LangChain4j `WebResearchPipeline` searches the web, fetches the top result pages, and adds their content to the question. No URL is requested from the user or the model. With web access disabled, only local retrieval is used.
+4. The endpoint returns the generated answer along with the excerpts and sources used from local documents or web research.
 
 `POST /api/rag/documents` adds a document to the vector store at runtime. Because documents are stored in PostgreSQL, both seeded and runtime-added documents persist across application restarts.
 
