@@ -24,9 +24,90 @@ function formatSize(bytes) {
 
 function asksForSpreadsheetDownload(text) {
   if (typeof text !== 'string') return false
-  const asksToDownload = /\b(download|export|save|send me|give me|attach|share|provide me|grab|fetch me)\b/i.test(text)
+  const asksToDownload = /\b(download|export|save|send me|give me|attach|share|provide me|grab|fetch me|pull|extract)\b/i.test(text)
   const mentionsSpreadsheet = /\b(spreadsheet|spreadsheets|excel|xlsx|xls|csv|workbook|worksheets?|sheets?)\b/i.test(text)
   return asksToDownload && mentionsSpreadsheet
+}
+
+function parseCsvRow(line) {
+  const cells = []
+  let cell = ''
+  let quoted = false
+  for (let i = 0; i < line.length; i += 1) {
+    const char = line[i]
+    if (quoted) {
+      if (char === '"' && line[i + 1] === '"') {
+        cell += '"'
+        i += 1
+      } else if (char === '"') {
+        quoted = false
+      } else {
+        cell += char
+      }
+    } else if (char === '"' && cell === '') {
+      quoted = true
+    } else if (char === ',') {
+      cells.push(cell.trim())
+      cell = ''
+    } else {
+      cell += char
+    }
+  }
+  cells.push(cell.trim())
+  return cells
+}
+
+function isCsvLine(line) {
+  const trimmed = line.trim()
+  if (!trimmed || trimmed.startsWith('#')) return false
+  const commas = parseCsvRow(trimmed).length - 1
+  if (commas < 1) return false
+  if (!trimmed.includes('"') && commas < 2) return false
+  return !(/[.!?]$/.test(trimmed) && !trimmed.includes('"'))
+}
+
+function extractCsvTable(text) {
+  if (typeof text !== 'string') return null
+  const fenced = text.match(/```(?:csv|tsv)?\s*\n([\s\S]*?)```/i)
+  const lines = (fenced ? fenced[1] : text).split(/\r?\n/)
+  let start = -1
+  for (let i = 0; i < lines.length - 1; i += 1) {
+    if (isCsvLine(lines[i]) && isCsvLine(lines[i + 1])) {
+      start = i
+      break
+    }
+  }
+  if (start < 0) return null
+  const rows = []
+  for (let i = start; i < lines.length && isCsvLine(lines[i]); i += 1) {
+    rows.push(parseCsvRow(lines[i].trim()))
+  }
+  if (rows.length < 2) return null
+  const columns = rows[0].length
+  if (columns < 2) return null
+  return rows
+    .map((row) => Array.from({ length: columns }, (_, index) => {
+      const value = row[index] ?? ''
+      return /[",\r\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value
+    }).join(','))
+    .join('\r\n')
+}
+
+function csvFilename(question) {
+  const year = question.match(/\b(?:19|20)\d{2}\b/)?.[0]
+  const topic = question.match(/\b(vanguard|bills?|statement|budget|expenses?|transactions?)\b/i)?.[1]?.toLowerCase()
+  return `${[topic, year].filter(Boolean).join('-') || 'extracted-data'}.csv`
+}
+
+function downloadCsvFile(csv, filename) {
+  const url = URL.createObjectURL(new Blob([`\uFEFF${csv}\r\n`], { type: 'text/csv;charset=utf-8' }))
+  const link = document.createElement('a')
+  link.href = url
+  link.download = filename
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  URL.revokeObjectURL(url)
 }
 
 function messageDownloads(message, availableFiles) {
@@ -42,7 +123,10 @@ function messageDownloads(message, availableFiles) {
 
 function DownloadButtons({ message, question, availableFiles }) {
   const downloads = messageDownloads({ ...message, question }, availableFiles)
-  if (downloads.length === 0) return null
+  const wantsCsv = /\b(csv|comma[- ]separated|download|export|save)\b/i.test(question || '')
+  const csv = wantsCsv ? extractCsvTable(message.text) : null
+  if (downloads.length === 0 && !csv) return null
+  const csvFilenameValue = csvFilename(question || '')
   return (
     <div className="downloads">
       <div className="downloads-heading">Download</div>
@@ -54,6 +138,17 @@ function DownloadButtons({ message, question, availableFiles }) {
             {typeof file.size === 'number' && <span className="download-size">{formatSize(file.size)}</span>}
           </a>
         ))}
+        {csv && (
+          <button
+            type="button"
+            className="download-link"
+            onClick={() => downloadCsvFile(csv, csvFilenameValue)}
+          >
+            <span aria-hidden="true">⬇</span>
+            <span className="download-name">{csvFilenameValue}</span>
+            <span className="download-size">CSV</span>
+          </button>
+        )}
       </div>
     </div>
   )
