@@ -54,6 +54,7 @@ export default function App() {
   const [theme, setTheme] = useState(initialTheme)
   const [webAccess, setWebAccess] = useState(initialWebAccess)
   const [sessionId, setSessionId] = useState(createSessionId)
+  const [sidebarOpen, setSidebarOpen] = useState(false)
   const [models, setModels] = useState([])
   const [model, setModel] = useState(initialModel)
   const endRef = useRef(null)
@@ -115,6 +116,15 @@ export default function App() {
   }
 
   useEffect(() => () => requestRef.current?.abort(), [])
+
+  useEffect(() => {
+    if (!sidebarOpen) return undefined
+    function closeOnEscape(event) {
+      if (event.key === 'Escape') setSidebarOpen(false)
+    }
+    window.addEventListener('keydown', closeOnEscape)
+    return () => window.removeEventListener('keydown', closeOnEscape)
+  }, [sidebarOpen])
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: 'smooth' })
@@ -182,11 +192,16 @@ export default function App() {
     setSessionId(createSessionId())
   }
 
+  function goHome() {
+    setSidebarOpen(false)
+    document.getElementById('home')?.scrollIntoView({ behavior: 'smooth' })
+  }
+
   const nextTheme = theme === 'dark' ? 'light' : 'dark'
 
   return (
     <div className="app">
-      <header className="header">
+      <header id="home" className="header">
         <div className="header-row">
           <div>
             <h1>Morris AI Chat</h1>
@@ -194,11 +209,14 @@ export default function App() {
           <div className="header-actions">
             <button
               type="button"
-              className="header-button"
-              onClick={startNewSession}
-              title="Clear the conversation and start a new session"
+              className="header-button menu-toggle"
+              onClick={() => setSidebarOpen((open) => !open)}
+              aria-label={sidebarOpen ? 'Close navigation menu' : 'Open navigation menu'}
+              aria-expanded={sidebarOpen}
+              aria-controls="navigation-drawer"
+              title="Open navigation menu"
             >
-              + New session
+              <span aria-hidden="true">{sidebarOpen ? '×' : '☰'}</span>
             </button>
             <button
               type="button"
@@ -213,6 +231,45 @@ export default function App() {
           </div>
         </div>
       </header>
+
+      <button
+        type="button"
+        className={`drawer-backdrop${sidebarOpen ? ' drawer-backdrop-open' : ''}`}
+        aria-label="Close navigation menu"
+        tabIndex={sidebarOpen ? 0 : -1}
+        onClick={() => setSidebarOpen(false)}
+      />
+      <aside
+        id="navigation-drawer"
+        className={`navigation-drawer${sidebarOpen ? ' navigation-drawer-open' : ''}`}
+        aria-label="Main navigation"
+        aria-hidden={!sidebarOpen}
+        inert={!sidebarOpen}
+      >
+        <div className="drawer-heading">
+          <span>Navigation</span>
+          <button
+            type="button"
+            className="drawer-close"
+            onClick={() => setSidebarOpen(false)}
+            aria-label="Close navigation menu"
+          >
+            ×
+          </button>
+        </div>
+        <nav className="drawer-links">
+          <a href="#home" onClick={goHome}>Home</a>
+          <button
+            type="button"
+            onClick={() => {
+              startNewSession()
+              setSidebarOpen(false)
+            }}
+          >
+            + New session
+          </button>
+        </nav>
+      </aside>
 
       <main className="chat" aria-live="polite">
         {messages.length === 0 && !loading && (
