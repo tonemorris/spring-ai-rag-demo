@@ -206,7 +206,7 @@ class RagServiceTest {
 		when(spec.user(anyString())).thenReturn(spec);
 		when(spec.stream().chatResponse()).thenReturn(reactor.core.publisher.Flux.just(response));
 
-		AnswerResponse result = this.service.answer("Download the spreadsheet", false);
+		AnswerResponse result = this.service.answer("Download bills.xlsx", false);
 
 		assertThat(result.downloads()).singleElement().satisfies(download -> {
 			assertThat(download.source()).isEqualTo(spreadsheet);

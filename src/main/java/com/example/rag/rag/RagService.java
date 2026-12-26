@@ -3,21 +3,28 @@ package com.example.rag.rag;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CancellationException;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
 import java.util.stream.Collectors;
 
+import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.prompt.ChatOptions;
 import org.springframework.ai.document.Document;
+import org.springframework.ai.reader.pdf.PagePdfDocumentReader;
+import org.springframework.ai.reader.tika.TikaDocumentReader;
 import org.springframework.ai.vectorstore.SearchRequest;
 import org.springframework.ai.vectorstore.VectorStore;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
+import org.springframework.core.io.Resource;
 
 import com.example.rag.api.AddDocumentResponse;
 import com.example.rag.api.AnswerResponse;
@@ -25,6 +32,8 @@ import com.example.rag.api.DownloadLink;
 import com.example.rag.api.Source;
 import com.example.rag.config.RagProperties;
 import com.example.rag.document.DocumentDownloadService;
+import com.example.rag.export.TransactionCsv;
+import com.example.rag.export.TransactionExtractor;
 import com.example.rag.web.WebResearchPipeline;
 import com.example.rag.web.WebSearchProperties;
 import com.example.rag.web.WebSource;
@@ -59,6 +68,27 @@ public class RagService {
 			when possible and clearly state that it was not verified by web research. Never suggest websites
 			to visit, claim to have searched successfully, or cite web pages that were not provided. Mention
 			that live internet research was unavailable when it affects the answer.
+			""";
+
+	private static final Pattern SPREADSHEET_REQUEST = Pattern.compile(
+			"(?=.*\\b(create|make|generate|build|convert|turn|export|download|extract|put)\\b)"
+					+ "(?=.*\\b(spreadsheet|excel|xlsx|csv)\\b)",
+			Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
+
+	/** Words in a request that don't describe which documents are meant. */
+	private static final Set<String> GENERIC_WORDS = Set.of("create", "make", "generate", "build", "convert",
+			"turn", "put", "export", "download", "extract", "spreadsheet", "excel", "xlsx", "csv", "format",
+			"into", "from", "that", "this", "with", "for", "the", "and", "all", "any", "can", "you", "your",
+			"everything", "file", "files", "document", "documents", "invoice", "statement", "bill", "data",
+			"information", "please", "have", "has", "want", "need", "give", "show");
+
+	private static final int MAX_DOCUMENT_CHARACTERS = 20_000;
+
+	private static final String SPREADSHEET_PROMPT = """
+			Build a CSV table from the document. Output CSV only, with no blank lines and no prose.
+			Wrap every value in double quotes. For an invoice or statement, use the header "Field","Value"
+			and then one row for each labelled item, for example "Amount Due","$0.00".
+			Copy labels and values exactly as written. Leave out anything the document does not state.
 			""";
 
 	private final ChatClient chatClient;
@@ -102,6 +132,27 @@ public class RagService {
 			.topK(this.ragProperties.topK())
 			.similarityThreshold(this.ragProperties.similarityThreshold())
 			.build());
+		// Asking for a stored file by name is a plain download, not a conversion.
+		boolean spreadsheetRequest = SPREADSHEET_REQUEST.matcher(question).find()
+				&& this.downloadService.downloadsForQuestion(question).isEmpty();
+		if (spreadsheetRequest) {
+			List<String> words = describingWords(question);
+			documents = wholeDocuments(words, documents);
+			if (documents.isEmpty() && !words.isEmpty()) {
+				// Don't guess: a table built from the wrong document looks convincing.
+				return new AnswerResponse("I couldn't find a stored file that mentions all of these: "
+						+ String.join(" / ", words) + ". Upload the file, or ask using words that appear in it.",
+						List.of());
+			}
+			if (!words.isEmpty()) {
+				AnswerResponse export = exportTransactions(documents, model);
+				if (export != null) {
+					return export;
+				}
+			}
+			// Not transactions (an invoice, say): use the Field/Value table, within the context limit.
+			documents = limit(documents);
+		}
 		WebResearchPipeline.WebResearchResult research = documents.isEmpty() && webAccess && this.webProperties.enabled()
 				? this.webPipelineProvider.getIfAvailable().research(question) : null;
 		String promptQuestion = research != null && StringUtils.hasText(research.augmentedQuestion())
@@ -124,6 +175,9 @@ public class RagService {
 		}
 		else if (documents.isEmpty() && (research == null || research.sources().isEmpty())) {
 			systemPrompt += "\n" + WEB_UNAVAILABLE_SYSTEM_PROMPT;
+		}
+		if (spreadsheetRequest) {
+			systemPrompt += "\n" + SPREADSHEET_PROMPT;
 		}
 		request.system(systemPrompt);
 
@@ -156,8 +210,108 @@ public class RagService {
 		if (sources.isEmpty()) {
 			answer = "(From model knowledge, not your documents or the web)\n\n" + answer;
 		}
-		List<DownloadLink> downloads = this.downloadService.downloadsForQuestion(question, documents);
+		List<DownloadLink> downloads = this.downloadService.downloadsForQuestion(question);
 		return new AnswerResponse(answer, sources, downloads);
+	}
+
+	/**
+	 * A table needs complete documents, not the closest chunks. Returns every stored file whose name
+	 * or text contains all the words that describe the request, so one shared word such as a surname
+	 * is not enough. Returns the retrieved chunks if the question has no such words.
+	 */
+	private List<Document> wholeDocuments(List<String> words, List<Document> retrieved) {
+		if (words.isEmpty()) {
+			return retrieved;
+		}
+		List<Document> matches = new ArrayList<>();
+		for (DownloadLink file : this.downloadService.availableFiles()) {
+			String name = file.source();
+			String text = this.downloadService.resolve(name).map(resource -> readText(name, resource)).orElse("");
+			String searched = (name + "\n" + text).toLowerCase(Locale.ROOT);
+			if (StringUtils.hasText(text) && words.stream().allMatch(searched::contains)) {
+				matches.add(Document.builder().text(text).metadata("source", name).build());
+			}
+		}
+		return matches;
+	}
+
+	/** Reads a whole file, marking PDF pages so each row can say where it came from. */
+	private static String readText(String name, Resource resource) {
+		if (name.toLowerCase(Locale.ROOT).endsWith(".pdf")) {
+			List<Document> pages = new PagePdfDocumentReader(resource).get();
+			StringBuilder text = new StringBuilder();
+			for (int i = 0; i < pages.size(); i++) {
+				String page = Objects.requireNonNullElse(pages.get(i).getText(), "");
+				if (StringUtils.hasText(page)) {
+					text.append("--- Page ").append(i + 1).append(" ---\n").append(page).append('\n');
+				}
+			}
+			return text.toString();
+		}
+		return new TikaDocumentReader(resource).get()
+			.stream()
+			.map(document -> Objects.requireNonNullElse(document.getText(), ""))
+			.collect(Collectors.joining("\n"));
+	}
+
+	/** One model call per document. Returns null if none of them contains transactions. */
+	private AnswerResponse exportTransactions(List<Document> documents, String model) {
+		TransactionExtractor extractor = new TransactionExtractor(this.chatClient);
+		TransactionCsv table = new TransactionCsv();
+		int found = 0;
+		for (Document document : documents) {
+			if (Thread.currentThread().isInterrupted()) {
+				throw new CancellationException("Question cancelled");
+			}
+			String name = sourceName(document);
+			String text = document.getText();
+			if (text.length() > MAX_DOCUMENT_CHARACTERS) {
+				table.addFailure(name, "file is too long to read in one pass, so it was skipped");
+				continue;
+			}
+			try {
+				var transactions = extractor.extract(text, model);
+				if (transactions.isEmpty()) {
+					table.addFailure(name, "no transactions were extracted");
+				}
+				for (var transaction : transactions) {
+					table.add(name, text, transaction);
+					found++;
+				}
+			}
+			catch (RuntimeException ex) {
+				if (Thread.currentThread().isInterrupted()) {
+					throw new CancellationException("Question cancelled");
+				}
+				table.addFailure(name, "extraction failed");
+				LoggerFactory.getLogger(RagService.class).warn("Could not extract from {}", name, ex);
+			}
+		}
+		if (found == 0) {
+			return null;
+		}
+		return new AnswerResponse(table.csv(), toSources(documents), List.of());
+	}
+
+	private static List<Document> limit(List<Document> documents) {
+		List<Document> limited = new ArrayList<>();
+		int remaining = MAX_DOCUMENT_CHARACTERS;
+		for (Document document : documents) {
+			if (remaining <= 0) {
+				break;
+			}
+			String text = document.getText().substring(0, Math.min(document.getText().length(), remaining));
+			remaining -= text.length();
+			limited.add(Document.builder().text(text).metadata(document.getMetadata()).score(document.getScore()).build());
+		}
+		return limited;
+	}
+
+	private static List<String> describingWords(String question) {
+		return Stream.of(question.toLowerCase(Locale.ROOT).split("[^a-z0-9]+"))
+			.filter(word -> word.length() >= 3 && !GENERIC_WORDS.contains(word))
+			.distinct()
+			.toList();
 	}
 
 	private List<Source> toSources(List<Document> documents) {

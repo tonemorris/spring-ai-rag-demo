@@ -134,7 +134,7 @@ public class DocumentSeeder implements ApplicationRunner {
 			int pageNumber = i + 1;
 			documents.add(Document.builder()
 				.id(seedId(filename, "page", pageNumber))
-				.text(page.getText())
+				.text(page.getText().replaceAll("[ \\t\\u00A0]+", " "))
 				.metadata("source", filename)
 				.metadata("kind", "seed")
 				.metadata("type", "pdf")

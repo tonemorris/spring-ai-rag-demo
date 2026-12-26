@@ -55,7 +55,7 @@ public class UploadController {
 		for (Document parsed : new TikaDocumentReader(new ByteArrayResource(bytes)).get()) {
 			if (StringUtils.hasText(parsed.getText())) {
 				documents.add(Document.builder()
-					.text(parsed.getText())
+					.text(parsed.getText().replaceAll("[ \\t\\u00A0]+", " "))
 					.metadata("source", name)
 					.metadata("kind", "upload")
 					.build());
