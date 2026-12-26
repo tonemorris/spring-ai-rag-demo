@@ -249,6 +249,13 @@ export default function App() {
   const [uploadStatus, setUploadStatus] = useState('')
   const [uploading, setUploading] = useState(false)
   const [visibleSessions, setVisibleSessions] = useState(SESSION_PAGE_SIZE)
+  const [userName, setUserName] = useState(() => {
+    try {
+      return localStorage.getItem('rag-chat-user-name') || ''
+    } catch {
+      return ''
+    }
+  })
   const fileRef = useRef(null)
   const endRef = useRef(null)
   const requestRef = useRef(null)
@@ -404,6 +411,18 @@ export default function App() {
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: 'smooth' })
   }, [messages, loading])
+
+  function saveName(e) {
+    e.preventDefault()
+    const name = new FormData(e.currentTarget).get('name').trim()
+    if (!name) return
+    setUserName(name)
+    try {
+      localStorage.setItem('rag-chat-user-name', name)
+    } catch {
+      // Still greet them for this visit if storage is blocked.
+    }
+  }
 
   function askQuestion(e) {
     e.preventDefault()
@@ -621,7 +640,13 @@ export default function App() {
       <main className="chat" aria-live="polite">
         {messages.length === 0 && !loading && (
           <section className="welcome">
-            <h2>What would you like to know?</h2>
+            <h2>{userName ? `Welcome, ${userName}! ` : ''}What would you like to know?</h2>
+            {!userName && (
+              <form onSubmit={saveName}>
+                <input name="name" placeholder="Your name" aria-label="Your name" maxLength={50} autoComplete="given-name" />{' '}
+                <button type="submit" className="header-button">Save</button>
+              </form>
+            )}
             <p>Ask about your documents or the web.</p>
             <div className="examples">
               {EXAMPLE_QUESTIONS.map((example) => (
