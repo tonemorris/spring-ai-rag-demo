@@ -1,16 +1,20 @@
-This project is a hybrid retrieval-augmented generation (RAG) app that answers questions from your own documents, optionally combined with live web research, and shows the sources it used, and it runs its language models locally through Ollama.
+What does this project do?
 
-How it works
+AskMorris AI is a full-stack retrieval-augmented generation (RAG) assistant. It answers questions from your own documents, shows the sources it used, and runs its language models locally through Ollama. When no document matches, it can research the web instead.
 
-At startup it reads text, PDF and Excel files, splits them into chunks, turns each chunk into an embedding and stores it in PostgreSQL with pgvector.
-When you ask a question, it finds the chunks closest in meaning.
-With Web on, it also searches the internet and fetches the top pages.
-The model answers using that context, and the app lists the document excerpts and web links.
+Key features
 
-Stack: Java 17, Spring Boot, Spring AI, LangChain4j for the web research pipeline, Ollama, pgvector and a React frontend.
+- Semantic search over text, PDF, Word and Excel files using embeddings and PostgreSQL with pgvector.
+- Source excerpts and links with retrieved answers, and a clear label when an answer comes only from the model's own knowledge.
+- Web research that finds and reads pages automatically when local documents have no answer.
+- File upload from the chat, file downloads and CSV export.
+- A choice of installed Ollama models, and a Stop button that cancels work on the server.
+- A React interface with session history and light and dark modes.
 
-What it demonstrates
+Engineering highlights
 
-Restarting doesn't duplicate the seeded documents, because each chunk gets a predictable ID.
-The web page fetcher blocks private and local addresses, a safeguard against server-side request forgery.
-The patches from this chat add a Stop button that interrupts work on the server, model switching and a cleaner interface.
+- The web page fetcher blocks private and local addresses to guard against server-side request forgery.
+- Predictable chunk IDs prevent duplicate documents when the app restarts.
+- Automated tests run without a live model or database.
+
+Built with Java 17, Spring Boot, Spring AI, LangChain4j, Ollama, pgvector and React.

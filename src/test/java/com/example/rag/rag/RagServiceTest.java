@@ -108,6 +108,24 @@ class RagServiceTest {
 	}
 
 	@Test
+	void projectQuestionsUseTheProjectDescription() {
+		when(this.vectorStore.similaritySearch(any(SearchRequest.class)))
+			.thenReturn(List.of(Document.builder().text("Unrelated").metadata("source", "springAI.pdf").build()));
+		ChatResponse response = ChatResponse.builder()
+			.generations(List.of(new Generation(new AssistantMessage("Project answer"))))
+			.build();
+		ChatClient.ChatClientRequestSpec spec = this.chatClient.prompt();
+		when(spec.system(anyString())).thenReturn(spec);
+		when(spec.user(anyString())).thenReturn(spec);
+		when(spec.stream().chatResponse()).thenReturn(reactor.core.publisher.Flux.just(response));
+
+		AnswerResponse result = this.service.answer("What does this project do in 500 words?", true);
+
+		assertThat(result.sources()).singleElement()
+			.satisfies(source -> assertThat(source.source()).isEqualTo("this-project.txt"));
+	}
+
+	@Test
 	void answerUsesWebOnlyWhenLocalSearchFindsNoDocuments() {
 		when(this.vectorStore.similaritySearch(any(SearchRequest.class))).thenReturn(List.of());
 		when(this.webPipeline.research("What is RAG?")).thenReturn(new WebResearchPipeline.WebResearchResult(
