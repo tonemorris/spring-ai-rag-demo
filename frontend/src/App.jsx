@@ -22,13 +22,6 @@ function formatSize(bytes) {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
 }
 
-function asksForSpreadsheetDownload(text) {
-  if (typeof text !== 'string') return false
-  const asksToDownload = /\b(download|export|save|send me|give me|attach|share|provide me|grab|fetch me|pull|extract)\b/i.test(text)
-  const mentionsSpreadsheet = /\b(spreadsheet|spreadsheets|excel|xlsx|xls|csv|workbook|worksheets?|sheets?)\b/i.test(text)
-  return asksToDownload && mentionsSpreadsheet
-}
-
 function parseCsvRow(line) {
   const cells = []
   let cell = ''
@@ -90,7 +83,8 @@ function extractCsvTable(text) {
   const markdown = extractMarkdownTable(text)
   if (markdown) return markdown
   const fenced = text.match(/```(?:csv|tsv)?\s*\n([\s\S]*?)```/i)
-  const lines = (fenced ? fenced[1] : text).split(/\r?\n/)
+  // Small models often put blank lines between rows, so drop them.
+  const lines = (fenced ? fenced[1] : text).split(/\r?\n/).filter((line) => line.trim())
   let start = -1
   for (let i = 0; i < lines.length - 1; i += 1) {
     if (isCsvLine(lines[i]) && isCsvLine(lines[i + 1])) {
@@ -116,12 +110,6 @@ function extractCsvTable(text) {
     .join('\r\n')
 }
 
-function csvFilename(question) {
-  const year = question.match(/\b(?:19|20)\d{2}\b/)?.[0]
-  const topic = question.match(/\b(vanguard|bills?|statement|budget|expenses?|transactions?)\b/i)?.[1]?.toLowerCase()
-  return `${[topic, year].filter(Boolean).join('-') || 'extracted-data'}.csv`
-}
-
 function downloadCsvFile(csv, filename) {
   const url = URL.createObjectURL(new Blob([`\uFEFF${csv}\r\n`], { type: 'text/csv;charset=utf-8' }))
   const link = document.createElement('a')
@@ -133,27 +121,13 @@ function downloadCsvFile(csv, filename) {
   URL.revokeObjectURL(url)
 }
 
-function messageDownloads(message, availableFiles) {
-  const links = Array.isArray(message.downloads) ? message.downloads : []
-  if (asksToCreateSpreadsheet(message.question) || !asksForSpreadsheetDownload(message.question)) return links
-  const lower = message.question.toLowerCase()
-  const spreadsheets = availableFiles.filter((file) => file.type === 'spreadsheet')
-  const named = spreadsheets.filter((file) => lower.includes(file.source.toLowerCase()))
-  const candidates = named.length > 0 ? named : spreadsheets
-  const seen = new Set(links.map((link) => link.url))
-  return [...links, ...candidates.filter((file) => !seen.has(file.url))]
-}
-
-function DownloadButtons({ message, question, availableFiles, onDownloaded }) {
+function DownloadButtons({ message, question, onDownloaded }) {
   if (message.downloaded) return null
-  const files = messageDownloads({ ...message, question }, availableFiles)
-  const wantsCsv = /\b(csv|comma[- ]separated|download|export|save)\b/i.test(question || '')
-    || asksToCreateSpreadsheet(question)
+  const wantsCsv = /\b(csv|comma[- ]separated|download|export|save|convert|spreadsheet|excel|xlsx)\b/i.test(question || '')
   const csv = wantsCsv ? extractCsvTable(message.text) : null
-  // A file built from this answer replaces links to older stored files.
-  const downloads = csv ? [] : files
+  // Only a file built from this answer, or one the user named, is offered.
+  const downloads = csv ? [] : (message.downloads || [])
   if (downloads.length === 0 && !csv) return null
-  const csvFilenameValue = csvFilename(question || '')
   return (
     <div className="downloads">
       <div className="downloads-heading">Download</div>
@@ -170,12 +144,12 @@ function DownloadButtons({ message, question, availableFiles, onDownloaded }) {
             type="button"
             className="download-link"
             onClick={() => {
-              downloadCsvFile(csv, csvFilenameValue)
+              downloadCsvFile(csv, 'download.csv')
               onDownloaded()
             }}
           >
             <span aria-hidden="true">⬇</span>
-            <span className="download-name">{csvFilenameValue}</span>
+            <span className="download-name">download.csv</span>
             <span className="download-size">CSV</span>
           </button>
         )}
@@ -274,7 +248,6 @@ export default function App() {
   const [copiedIndex, setCopiedIndex] = useState(null)
   const [uploadStatus, setUploadStatus] = useState('')
   const [uploading, setUploading] = useState(false)
-  const [availableFiles, setAvailableFiles] = useState([])
   const [visibleSessions, setVisibleSessions] = useState(SESSION_PAGE_SIZE)
   const fileRef = useRef(null)
   const endRef = useRef(null)
@@ -325,17 +298,6 @@ export default function App() {
     }
   }, [webAccess])
 
-  function refreshFiles() {
-    fetch('/api/rag/documents')
-      .then((response) => (response.ok ? response.json() : Promise.reject(new Error())))
-      .then((files) => setAvailableFiles(Array.isArray(files) ? files : []))
-      .catch(() => setAvailableFiles([]))
-  }
-
-  useEffect(() => {
-    refreshFiles()
-  }, [])
-
   useEffect(() => {
     fetch('/api/rag/models')
       .then((response) => (response.ok ? response.json() : Promise.reject(new Error())))
@@ -383,6 +345,7 @@ export default function App() {
     event.target.value = '' // lets the same file be chosen again
     if (files.length === 0) return
     setUploading(true)
+    const uploadSessionId = activeSessionId
     const results = []
     for (const file of files) {
       setUploadStatus(`Uploading ${file.name}…`)
@@ -392,13 +355,29 @@ export default function App() {
         const response = await fetch('/api/rag/documents/upload', { method: 'POST', body })
         if (!response.ok) throw new Error(response.status === 415 ? 'unsupported type' : `error ${response.status}`)
         results.push(`Added ${file.name}`)
+        setSessionState((current) => ({
+          ...current,
+          sessions: current.sessions.map((session) => (session.id === uploadSessionId
+            ? { ...session, attachments: [...new Set([...(session.attachments || []), file.name])] }
+            : session)),
+        }))
       } catch (err) {
         results.push(`Could not add ${file.name} (${err.message})`)
       }
     }
-    if (results.some((result) => result.startsWith('Added '))) refreshFiles()
     setUploadStatus(results.join('. '))
     setUploading(false)
+  }
+
+  // Detaches the file from this session only; it stays in your stored documents.
+  function removeAttachment(name) {
+    setSessionState((current) => ({
+      ...current,
+      sessions: current.sessions.map((session) => (session.id === current.activeSessionId
+        ? { ...session, attachments: (session.attachments || []).filter((item) => item !== name) }
+        : session)),
+    }))
+    setUploadStatus('')
   }
 
   function cancelQuestion() {
@@ -450,7 +429,7 @@ export default function App() {
       const response = await fetch('/api/rag/ask', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ question: trimmed, webAccess, model: model || null, requestId: controller.requestId }),
+        body: JSON.stringify({ question: trimmed, webAccess, model: model || null, requestId: controller.requestId, attachments: activeSession?.attachments || [] }),
         signal: controller.signal,
       })
 
@@ -661,7 +640,6 @@ export default function App() {
               <DownloadButtons
                 message={message}
                 question={message.question || messages[index - 1]?.text}
-                availableFiles={availableFiles}
                 onDownloaded={() => setSessionState((current) => ({
                   ...current,
                   sessions: current.sessions.map((session) => (session.id === current.activeSessionId
@@ -741,6 +719,22 @@ export default function App() {
       <form className="composer" onSubmit={askQuestion}>
         <label className="label" htmlFor="question">Question</label>
         <div className="composer-box">
+          {activeSession?.attachments?.length > 0 && (
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', padding: '0.5rem' }}>
+              {activeSession.attachments.map((name) => (
+                <button
+                  key={name}
+                  type="button"
+                  className="header-button"
+                  onClick={() => removeAttachment(name)}
+                  aria-label={`Remove attached file ${name}`}
+                  title="Remove from this session"
+                >
+                  {name} <span aria-hidden="true">×</span>
+                </button>
+              ))}
+            </div>
+          )}
           <textarea
             id="question"
             className="input"

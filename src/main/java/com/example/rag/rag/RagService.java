@@ -123,6 +123,10 @@ public class RagService {
 	}
 
 	public AnswerResponse answer(String question, boolean webAccess, String model) {
+		return answer(question, webAccess, model, List.of());
+	}
+
+	public AnswerResponse answer(String question, boolean webAccess, String model, List<String> attachments) {
 		if (!StringUtils.hasText(question)) {
 			throw new IllegalArgumentException("question must not be blank");
 		}
@@ -152,6 +156,13 @@ public class RagService {
 			}
 			// Not transactions (an invoice, say): use the Field/Value table, within the context limit.
 			documents = limit(documents);
+		}
+		else {
+			// A question like "can you see the file?" matches no chunk, so read attached files directly.
+			List<Document> attached = attachedDocuments(attachments);
+			if (!attached.isEmpty()) {
+				documents = limit(attached);
+			}
 		}
 		WebResearchPipeline.WebResearchResult research = documents.isEmpty() && webAccess && this.webProperties.enabled()
 				? this.webPipelineProvider.getIfAvailable().research(question) : null;
@@ -233,6 +244,20 @@ public class RagService {
 			}
 		}
 		return matches;
+	}
+
+	private List<Document> attachedDocuments(List<String> names) {
+		if (names == null) {
+			return List.of();
+		}
+		List<Document> attached = new ArrayList<>();
+		for (String name : names) {
+			String text = this.downloadService.resolve(name).map(resource -> readText(name, resource)).orElse("");
+			if (StringUtils.hasText(text)) {
+				attached.add(Document.builder().text(text).metadata("source", name).build());
+			}
+		}
+		return attached;
 	}
 
 	/** Reads a whole file, marking PDF pages so each row can say where it came from. */

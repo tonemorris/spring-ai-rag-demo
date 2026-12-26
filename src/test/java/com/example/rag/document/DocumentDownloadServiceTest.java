@@ -10,7 +10,6 @@ import java.util.List;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import org.springframework.ai.document.Document;
 import org.springframework.core.io.Resource;
 
 import com.example.rag.api.DownloadLink;
@@ -38,33 +37,14 @@ class DocumentDownloadServiceTest {
 	}
 
 	@Test
-	void detectsDownloadIntentForSpreadsheets() {
+	void offersOnlySpreadsheetsNamedInTheQuestion() throws Exception {
 		DocumentDownloadService service = new DocumentDownloadService(this.uploadDir);
-
-		List<DownloadLink> links = service.downloadsForQuestion("Please download the spreadsheet", List.of());
-
-		assertThat(links).extracting(DownloadLink::source).contains("monthly-bills.xlsx");
-		assertThat(service.downloadsForQuestion("What is in the spreadsheet?", List.of())).isEmpty();
-		assertThat(service.downloadsForQuestion("Download the PDF", List.of())).isEmpty();
-	}
-
-	@Test
-	void prefersExplicitFilenameAndRetrievedContext() throws Exception {
-		DocumentDownloadService service = new DocumentDownloadService(this.uploadDir);
-		service.saveUpload("bills-2026.xlsx", "b".getBytes(StandardCharsets.UTF_8));
 		service.saveUpload("budget.csv", "c".getBytes(StandardCharsets.UTF_8));
-		Document retrieved = Document.builder()
-			.id("1")
-			.text("content")
-			.metadata("source", "budget.csv")
-			.build();
 
-		assertThat(service.downloadsForQuestion("Download budget.csv", List.of()))
+		assertThat(service.downloadsForQuestion("Download budget.csv"))
 			.extracting(DownloadLink::source)
 			.containsExactly("budget.csv");
-		assertThat(service.downloadsForQuestion("Download the spreadsheet", List.of(retrieved)))
-			.extracting(DownloadLink::source)
-			.containsExactly("budget.csv");
+		assertThat(service.downloadsForQuestion("Convert the invoice into a spreadsheet I can download")).isEmpty();
 	}
 
 	@Test

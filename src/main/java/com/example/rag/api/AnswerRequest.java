@@ -1,6 +1,7 @@
 package com.example.rag.api;
 
-public record AnswerRequest(String question, Boolean webAccess, String model, String requestId) {
+public record AnswerRequest(String question, Boolean webAccess, String model, String requestId,
+		java.util.List<String> attachments) {
 
 	public boolean webAccessEnabled() {
 		return webAccess == null || webAccess;

@@ -13,10 +13,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
-import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
-import org.springframework.ai.document.Document;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.FileSystemResource;
@@ -40,10 +38,6 @@ public class DocumentDownloadService {
 
 	private static final Pattern DOWNLOAD_INTENT = Pattern.compile(
 			"\\b(download|export|save|send me|give me|attach|share|provide me|grab|fetch me)\\b",
-			Pattern.CASE_INSENSITIVE);
-
-	private static final Pattern SPREADSHEET_WORD = Pattern.compile(
-			"\\b(spreadsheet|spreadsheets|excel|xlsx|xls|csv|workbook|worksheets?|sheets?)\\b",
 			Pattern.CASE_INSENSITIVE);
 
 	private final Path uploadDir;
@@ -127,43 +121,15 @@ public class DocumentDownloadService {
 		return Optional.ofNullable(classpathFiles().get(clean));
 	}
 
-	/**
-	 * Determines which spreadsheet files to offer when the user asks to download one.
-	 * Explicitly named files win, then spreadsheets present in the retrieved context,
-	 * then all available spreadsheets so the UI can offer a choice.
-	 */
-	public List<DownloadLink> downloadsForQuestion(String question, List<Document> retrievedDocuments) {
-		if (!StringUtils.hasText(question) || !DOWNLOAD_INTENT.matcher(question).find()
-				|| !mentionsSpreadsheet(question)) {
-			return List.of();
-		}
-		List<DownloadLink> candidates = spreadsheets();
-		if (candidates.isEmpty()) {
+	/** Offers a stored spreadsheet only when the user asks for it by its file name. */
+	public List<DownloadLink> downloadsForQuestion(String question) {
+		if (!StringUtils.hasText(question) || !DOWNLOAD_INTENT.matcher(question).find()) {
 			return List.of();
 		}
 		String lower = question.toLowerCase(Locale.ROOT);
-		List<DownloadLink> named = candidates.stream()
+		return spreadsheets().stream()
 			.filter(link -> lower.contains(link.source().toLowerCase(Locale.ROOT)))
 			.toList();
-		if (!named.isEmpty()) {
-			return named;
-		}
-		Set<String> retrievedSources = retrievedDocuments == null ? Set.of()
-				: retrievedDocuments.stream()
-					.map(document -> String.valueOf(document.getMetadata().get("source")))
-					.collect(Collectors.toSet());
-		List<DownloadLink> fromContext = candidates.stream()
-			.filter(link -> retrievedSources.contains(link.source()))
-			.toList();
-		return fromContext.isEmpty() ? candidates : fromContext;
-	}
-
-	private boolean mentionsSpreadsheet(String question) {
-		if (SPREADSHEET_WORD.matcher(question).find()) {
-			return true;
-		}
-		String lower = question.toLowerCase(Locale.ROOT);
-		return spreadsheets().stream().anyMatch(link -> lower.contains(link.source().toLowerCase(Locale.ROOT)));
 	}
 
 	private Map<String, Resource> classpathFiles() {

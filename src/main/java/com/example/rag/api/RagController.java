@@ -33,7 +33,8 @@ public class RagController {
 	public AnswerResponse answer(@RequestBody AnswerRequest request) {
 		try {
 			AnswerResponse response = this.inFlight.run(request.requestId(),
-					() -> this.ragService.answer(request.question(), request.webAccessEnabled(), request.model()));
+					() -> this.ragService.answer(request.question(), request.webAccessEnabled(), request.model(),
+						request.attachments()));
 			logger.info("Generated RAG answer: {}", response.answer());
 			return response;
 		}
