@@ -10,6 +10,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.web.client.RestClient;
 
+import dev.langchain4j.rag.content.retriever.ContentRetriever;
 import dev.langchain4j.web.search.WebSearchEngine;
 
 @Configuration
@@ -78,8 +79,12 @@ public class WebSearchConfiguration {
 
 	@Bean
 	WebResearchPipeline webResearchPipeline(WebSearchEngine webSearchEngine, WebPageFetcher webPageFetcher,
-			EspnScoreboardContentRetriever espnScoreboardContentRetriever, WebSearchProperties properties) {
-		return new WebResearchPipeline(webSearchEngine, webPageFetcher, espnScoreboardContentRetriever, properties);
+			EspnScoreboardContentRetriever espnScoreboardContentRetriever, RestClient webRestClient,
+			WebSearchProperties properties) {
+		WeatherContentRetriever weather = new WeatherContentRetriever(webRestClient);
+		ContentRetriever liveData = query -> weather.handles(query.text())
+				? weather.retrieve(query) : espnScoreboardContentRetriever.retrieve(query);
+		return new WebResearchPipeline(webSearchEngine, webPageFetcher, liveData, properties);
 	}
 
 }

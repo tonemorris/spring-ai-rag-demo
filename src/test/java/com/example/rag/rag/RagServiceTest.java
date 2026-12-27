@@ -149,7 +149,8 @@ class RagServiceTest {
 			assertThat(source.url()).isEqualTo("https://example.com/rag");
 		});
 		verify(this.webPipeline).research("What is RAG?");
-		verify(spec).user("What is RAG?\n\nInternet research results:\nRAG reference");
+		verify(spec).user(argThat((String sent) -> sent.startsWith("Current date and time: ")
+				&& sent.endsWith("What is RAG?\n\nInternet research results:\nRAG reference")));
 	}
 
 	@Test
@@ -199,7 +200,8 @@ class RagServiceTest {
 		assertThat(result.answer()).isEqualTo("Local answer");
 		assertThat(result.sources()).singleElement().satisfies(source ->
 				assertThat(source.source()).isEqualTo("local.txt"));
-		verify(spec).user("Local document context:\n[local.txt]\nOnly local content\n\nQuestion:\nLocal question?");
+		verify(spec).user(argThat((String sent) -> sent.startsWith("Current date and time: ")
+				&& sent.endsWith("Local document context:\n[local.txt]\nOnly local content\n\nQuestion:\nLocal question?")));
 		ArgumentCaptor<String> system = ArgumentCaptor.forClass(String.class);
 		verify(spec).system(system.capture());
 		assertThat(system.getValue()).contains("Internet access is disabled");

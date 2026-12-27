@@ -1,5 +1,7 @@
 package com.example.rag.rag;
 
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -220,7 +222,7 @@ public class RagService {
 			promptQuestion = "Local document context:\n" + context + "\n\nQuestion:\n" + question;
 		}
 
-		ChatClient.ChatClientRequestSpec request = this.chatClient.prompt().user(promptQuestion);
+		ChatClient.ChatClientRequestSpec request = this.chatClient.prompt().user(withCurrentTime(promptQuestion));
 		if (StringUtils.hasText(model)) {
 			request = request.options(ChatOptions.builder().model(model.trim()));
 		}
@@ -288,7 +290,7 @@ public class RagService {
 
 		ChatClient.ChatClientRequestSpec request = this.chatClient.prompt()
 			.system(AGENT_SYSTEM_PROMPT)
-			.user(question)
+			.user(withCurrentTime(question))
 			.tools(tools);
 		if (StringUtils.hasText(model)) {
 			request = request.options(ChatOptions.builder().model(model.trim()));
@@ -313,6 +315,13 @@ public class RagService {
 			answer = "(From model knowledge, not your documents or the web)\n\n" + answer;
 		}
 		return new AnswerResponse(answer, sources, this.downloadService.downloadsForQuestion(question));
+	}
+
+	/** The model has no clock, so every question carries the server's date and time. */
+	private static String withCurrentTime(String prompt) {
+		String now = ZonedDateTime.now()
+			.format(DateTimeFormatter.ofPattern("EEEE, MMMM d, yyyy, h:mm a z", Locale.ENGLISH));
+		return "Current date and time: " + now + "\n\n" + prompt;
 	}
 
 	private static List<String> links(String question) {
@@ -361,7 +370,7 @@ public class RagService {
 
 		ChatClient.ChatClientRequestSpec request = this.chatClient.prompt()
 			.system(LINK_PROMPT)
-			.user("Linked page content:\n" + context + "Question:\n" + question);
+			.user(withCurrentTime("Linked page content:\n" + context + "Question:\n" + question));
 		if (StringUtils.hasText(model)) {
 			request = request.options(ChatOptions.builder().model(model.trim()));
 		}
