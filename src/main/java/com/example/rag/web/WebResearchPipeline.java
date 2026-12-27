@@ -39,6 +39,8 @@ public class WebResearchPipeline {
 
 	private final WebSearchProperties properties;
 
+	private final WebPageFetcher pageFetcher;
+
 	public WebResearchPipeline(WebSearchEngine searchEngine, WebPageFetcher pageFetcher,
 			WebSearchProperties properties) {
 		this(searchEngine, pageFetcher, null, properties);
@@ -47,6 +49,7 @@ public class WebResearchPipeline {
 	public WebResearchPipeline(WebSearchEngine searchEngine, WebPageFetcher pageFetcher,
 			ContentRetriever liveDataRetriever, WebSearchProperties properties) {
 		this.properties = properties;
+		this.pageFetcher = pageFetcher;
 		List<ContentRetriever> retrievers = new ArrayList<>();
 		if (liveDataRetriever != null) {
 			retrievers.add(liveDataRetriever);
@@ -59,6 +62,11 @@ public class WebResearchPipeline {
 				.metadataKeysToInclude(List.of("url", "title"))
 				.build())
 			.build();
+	}
+
+	/** Reads one page that the user linked to. Throws a RuntimeException if it cannot be fetched. */
+	public WebPageFetcher.FetchedPage readPage(String url) {
+		return this.pageFetcher.fetch(url);
 	}
 
 	public WebResearchResult research(String question) {

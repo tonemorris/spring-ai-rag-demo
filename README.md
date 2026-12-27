@@ -1,4 +1,4 @@
-# AskMorris: Spring AI RAG Demo
+# AskMorris AI Assistant: Spring AI RAG Demo
 
 A small Spring Boot application showing **hybrid RAG** with Spring AI and a local Ollama LLM. The app embeds text documents into a PostgreSQL `pgvector` store and uses a **LangChain4j RAG pipeline** to orchestrate internet research (query → web search → automatic page fetch → content injection). Neither the user nor the model ever has to supply a web address: URLs are discovered from search results inside the pipeline.
 

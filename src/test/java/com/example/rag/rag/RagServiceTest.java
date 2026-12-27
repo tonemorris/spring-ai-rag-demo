@@ -253,4 +253,36 @@ class RagServiceTest {
 		});
 	}
 
+@Test
+	void unreadableLinkIsReportedWithoutAskingTheModel() {
+		when(this.webPipeline.readPage("https://example.com/list?a=1&b=2"))
+			.thenThrow(new IllegalStateException("HTTP 403"));
+
+		AnswerResponse result = this.service.answer("Which is best at https://example.com/list?a=1&b=2?", true);
+
+		assertThat(result.answer()).startsWith("I couldn't read: https://example.com/list?a=1&b=2.");
+		assertThat(result.sources()).isEmpty();
+		verify(this.chatClient, never()).prompt();
+	}
+
+	@Test
+	void linkedPageIsReadAndCited() {
+		when(this.webPipeline.readPage("https://example.com/a")).thenReturn(
+				new com.example.rag.web.WebPageFetcher.FetchedPage("https://example.com/a", "Article",
+						"Page text. ".repeat(40)));
+		ChatResponse response = ChatResponse.builder()
+			.generations(List.of(new Generation(new AssistantMessage("From the page"))))
+			.build();
+		ChatClient.ChatClientRequestSpec spec = this.chatClient.prompt();
+		when(spec.system(anyString())).thenReturn(spec);
+		when(spec.user(anyString())).thenReturn(spec);
+		when(spec.stream().chatResponse()).thenReturn(reactor.core.publisher.Flux.just(response));
+
+		AnswerResponse result = this.service.answer("Summarize https://example.com/a.", true);
+
+		assertThat(result.answer()).isEqualTo("From the page");
+		assertThat(result.sources()).singleElement()
+			.satisfies(source -> assertThat(source.url()).isEqualTo("https://example.com/a"));
+	}
+
 }

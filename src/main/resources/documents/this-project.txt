@@ -1,6 +1,6 @@
 What does this project do?
 
-AskMorris AI is a full-stack retrieval-augmented generation (RAG) assistant. It answers questions from your own documents, shows the sources it used, and runs its language models locally through Ollama. When no document matches, it can research the web instead.
+AskMorris AI Assistant is a full-stack retrieval-augmented generation (RAG) assistant. It answers questions from your own documents, shows the sources it used, and runs its language models locally through Ollama. When no document matches, it can research the web instead.
 
 Key features
 

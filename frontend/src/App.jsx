@@ -526,7 +526,7 @@ export default function App() {
       <header id="home" className="header">
         <div className="header-row">
           <div>
-            <h1>AskMorris AI</h1>
+            <h1>AskMorris AI Assistant</h1>
           </div>
           <div className="header-actions">
             <button
