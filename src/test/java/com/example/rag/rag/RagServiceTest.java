@@ -108,7 +108,8 @@ class RagServiceTest {
 	}
 
 	@Test
-	void projectQuestionsUseTheProjectDescription() {
+	void projectQuestionsUseTheProjectDescription() throws java.io.IOException {
+		java.nio.file.Files.writeString(this.uploadDir.resolve("this-project.txt"), "A RAG demo");
 		when(this.vectorStore.similaritySearch(any(SearchRequest.class)))
 			.thenReturn(List.of(Document.builder().text("Unrelated").metadata("source", "springAI.pdf").build()));
 		ChatResponse response = ChatResponse.builder()
