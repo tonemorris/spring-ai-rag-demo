@@ -25,6 +25,10 @@ public final class RagRequestTools {
 
     private static final Logger log = LoggerFactory.getLogger(RagRequestTools.class);
 
+    static final int MAX_TOOL_CALLS = 5;
+
+    private static final String LIMIT_REACHED = "Tool limit reached. Answer with what you have.";
+
     private static final int MAX_LINKS = 2;
 
     private static final int MIN_PAGE_CHARACTERS = 200;
@@ -54,7 +58,6 @@ public final class RagRequestTools {
     private final AtomicInteger toolCalls = new AtomicInteger();
 
 
-    // Add this field alongside pagesRead inside RagRequestTools:
     private final String traceId = java.util.UUID.randomUUID().toString().substring(0, 8);
 
 
@@ -79,6 +82,9 @@ public final class RagRequestTools {
     public String searchDocuments(
             @ToolParam(description = "Search query describing the information needed") String query) {
         checkCancelled();
+        if (overBudget()) {
+            return LIMIT_REACHED;
+        }
         long startNanos = System.nanoTime();
         if (!StringUtils.hasText(query)) {
             log.info("[{}] tool=searchDocuments query=<blank> hits=0 ms={}", this.traceId, elapsedMs(startNanos));
@@ -106,6 +112,9 @@ public final class RagRequestTools {
     public String researchWeb(
             @ToolParam(description = "Web search query") String query) {
         checkCancelled();
+        if (overBudget()) {
+            return LIMIT_REACHED;
+        }
         long startNanos = System.nanoTime();
         if (!this.webAllowed || this.webPipeline == null) {
             log.info("[{}] tool=researchWeb query=\"{}\" skipped=webDisabled ms={}",
@@ -129,6 +138,9 @@ public final class RagRequestTools {
     public String readWebPage(
             @ToolParam(description = "Full http or https URL from the user message") String url) {
         checkCancelled();
+        if (overBudget()) {
+            return LIMIT_REACHED;
+        }
         long startNanos = System.nanoTime();
         if (!this.webAllowed || this.webPipeline == null) {
             log.info("[{}] tool=readWebPage url=\"{}\" skipped=webDisabled ms={}",
@@ -173,6 +185,9 @@ public final class RagRequestTools {
             @ToolParam(description = "Optional filenames to read; leave empty to read the request's attached files")
             List<String> fileNames) {
         checkCancelled();
+        if (overBudget()) {
+            return LIMIT_REACHED;
+        }
         long startNanos = System.nanoTime();
         List<String> targets = (fileNames != null && !fileNames.isEmpty()) ? fileNames : this.attachments;
         if (targets.isEmpty()) {
@@ -197,6 +212,9 @@ public final class RagRequestTools {
             @ToolParam(description = "Distinctive words identifying the stored file (exclude generic words like csv or invoice)")
             List<String> keywords) {
         checkCancelled();
+        if (overBudget()) {
+            return "I hit the tool limit before I could build the spreadsheet. Please ask again.";
+        }
         long startNanos = System.nanoTime();
         List<String> clean = keywords == null ? List.of() : keywords.stream()
                 .filter(StringUtils::hasText)
@@ -227,6 +245,14 @@ public final class RagRequestTools {
         return limit(matched).stream()
                 .map(doc -> "[" + sourceName(doc) + "]\n" + Objects.requireNonNullElse(doc.getText(), ""))
                 .collect(Collectors.joining("\n\n"));
+    }
+
+    private boolean overBudget() {
+        if (this.toolCalls.incrementAndGet() <= MAX_TOOL_CALLS) {
+            return false;
+        }
+        log.info("[{}] tool call skipped=limit max={}", this.traceId, MAX_TOOL_CALLS);
+        return true;
     }
 
     private static long elapsedMs(long startNanos) {
