@@ -14,6 +14,7 @@ import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import java.util.stream.Collectors;
 
+import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.model.ChatResponse;
@@ -42,6 +43,8 @@ import com.example.rag.web.WebSource;
 
 @Service
 public class RagService {
+
+	private static final Logger log = LoggerFactory.getLogger(RagService.class);
 
 	private static final String RAG_SYSTEM_PROMPT = """
 			Answer the user's question directly using the retrieved reference material. First check whether
@@ -161,114 +164,70 @@ public class RagService {
 		if (PROJECT_OVERVIEW.matcher(question).matches()) {
 			List<Document> description = attachedDocuments(List.of("this-project.txt"));
 			if (!description.isEmpty()) {
-				// Small models shorten the text, so skip the model and drop the repeated question line.
 				String text = description.get(0).getText()
-					.replaceFirst("(?i)^\\s*what does this project do\\?\\s*", "")
-					.strip();
+						.replaceFirst("(?i)^\\s*what does this project do\\?\\s*", "")
+						.strip();
 				return new AnswerResponse(text, toSources(description));
 			}
 		}
 
-		List<String> links = links(question);
-		if (!links.isEmpty()) {
-			return answerFromLinks(question, links, webAccess, model);
+		boolean webAllowed = webAccess && this.webProperties.enabled();
+		RagRequestTools tools = new RagRequestTools(
+				query -> this.vectorStore.similaritySearch(SearchRequest.builder()
+						.query(query)
+						.topK(this.ragProperties.topK())
+						.similarityThreshold(this.ragProperties.similarityThreshold())
+						.build()),
+				this.webPipelineProvider.getIfAvailable(),
+				webAllowed,
+				attachments,
+				this::attachedDocuments,
+				words -> wholeDocuments(words, List.of()),
+				docs -> exportTransactionsCsv(docs, model));
+		long startNanos = System.nanoTime();
+
+		String userPrompt = (attachments != null && !attachments.isEmpty())
+				? "Attached files: " + String.join(", ", attachments) + "\n\n" + question
+				: question;
+
+		String systemPrompt = RAG_SYSTEM_PROMPT + "\n" + AGENT_SYSTEM_PROMPT;
+		if (!webAllowed) {
+			systemPrompt += "\n" + OFFLINE_SYSTEM_PROMPT;
 		}
 
-		List<Document> documents = this.vectorStore.similaritySearch(SearchRequest.builder()
-			.query(question)
-			.topK(this.ragProperties.topK())
-			.similarityThreshold(this.ragProperties.similarityThreshold())
-			.build());
-		// Asking for a stored file by name is a plain download, not a conversion.
-		boolean spreadsheetRequest = SPREADSHEET_REQUEST.matcher(question).find()
-				&& this.downloadService.downloadsForQuestion(question).isEmpty();
-		if (spreadsheetRequest) {
-			List<String> words = describingWords(question);
-			documents = wholeDocuments(words, documents);
-			if (documents.isEmpty() && !words.isEmpty()) {
-				// Don't guess: a table built from the wrong document looks convincing.
-				return new AnswerResponse("I couldn't find a stored file that mentions all of these: "
-						+ String.join(" / ", words) + ". Upload the file, or ask using words that appear in it.",
-						List.of());
-			}
-			if (!words.isEmpty()) {
-				AnswerResponse export = exportTransactions(documents, model);
-				if (export != null) {
-					return export;
-				}
-			}
-			// Not transactions (an invoice, say): use the Field/Value table, within the context limit.
-			documents = limit(documents);
-		}
-		else {
-			// A question like "can you see the file?" matches no chunk, so read attached files directly.
-			List<Document> attached = attachedDocuments(attachments);
-			if (attached.isEmpty() && PROJECT_QUESTION.matcher(question).find()) {
-				attached = attachedDocuments(List.of("this-project.txt"));
-			}
-			if (!attached.isEmpty()) {
-				documents = limit(attached);
-			}
-		}
-		WebResearchPipeline.WebResearchResult research = documents.isEmpty() && webAccess && this.webProperties.enabled()
-				? this.webPipelineProvider.getIfAvailable().research(question) : null;
-		String promptQuestion = research != null && StringUtils.hasText(research.augmentedQuestion())
-				? research.augmentedQuestion() : question;
-		if (!documents.isEmpty()) {
-			String context = documents.stream()
-				.map(document -> "[" + sourceName(document) + "]\n" + document.getText())
-				.reduce((first, next) -> first + "\n\n" + next)
-				.orElse("");
-			promptQuestion = "Local document context:\n" + context + "\n\nQuestion:\n" + question;
-		}
-
-		ChatClient.ChatClientRequestSpec request = this.chatClient.prompt().user(withCurrentTime(promptQuestion));
+		ChatClient.ChatClientRequestSpec request = this.chatClient.prompt()
+				.system(systemPrompt)
+				.user(withCurrentTime(userPrompt))
+				.tools(tools);
 		if (StringUtils.hasText(model)) {
 			request = request.options(ChatOptions.builder().model(model.trim()));
 		}
-		String systemPrompt = RAG_SYSTEM_PROMPT;
-		if (!webAccess || !this.webProperties.enabled()) {
-			systemPrompt += "\n" + OFFLINE_SYSTEM_PROMPT;
-		}
-		else if (documents.isEmpty() && (research == null || research.sources().isEmpty())) {
-			systemPrompt += "\n" + WEB_UNAVAILABLE_SYSTEM_PROMPT;
-		}
-		if (spreadsheetRequest) {
-			systemPrompt += "\n" + SPREADSHEET_PROMPT;
-		}
-		request.system(systemPrompt);
 
-		// A cancel may have arrived during retrieval or web research.
 		if (Thread.currentThread().isInterrupted()) {
 			throw new CancellationException("Question cancelled");
 		}
 
-		// Stream even though we return one reply: interrupting this wait closes the
-		// connection to Ollama, so the model stops generating.
 		List<ChatResponse> chunks = request.stream().chatResponse().collectList().block();
-
 		if (chunks == null || chunks.isEmpty()) {
 			throw new IllegalStateException("The chat model returned an empty response");
 		}
 
 		String answer = chunks.stream()
-			.filter(chunk -> chunk.getResult() != null)
-			.map(chunk -> Objects.requireNonNullElse(chunk.getResult().getOutput().getText(), ""))
-			.collect(Collectors.joining());
-		List<Source> sources = new ArrayList<>(toSources(documents));
+				.filter(chunk -> chunk.getResult() != null)
+				.map(chunk -> Objects.requireNonNullElse(chunk.getResult().getOutput().getText(), ""))
+				.collect(Collectors.joining());
+
+		List<Source> sources = new ArrayList<>(toSources(tools.collectedDocuments()));
 		Set<String> seenUrls = new HashSet<>();
-		if (research != null) {
-			for (WebSource webSource : research.sources()) {
-				if (seenUrls.add(webSource.url())) {
-					sources.add(new Source(webSource.name(), excerpt(webSource.excerpt()), null, webSource.url(), "web"));
-				}
+		for (WebSource webSource : tools.collectedWebSources()) {
+			if (seenUrls.add(webSource.url())) {
+				sources.add(new Source(webSource.name(), excerpt(webSource.excerpt()), null, webSource.url(), "web"));
 			}
 		}
 		if (sources.isEmpty()) {
 			answer = "(From model knowledge, not your documents or the web)\n\n" + answer;
 		}
-		List<DownloadLink> downloads = this.downloadService.downloadsForQuestion(question);
-		return new AnswerResponse(answer, sources, downloads);
+		return new AnswerResponse(answer, sources, this.downloadService.downloadsForQuestion(question));
 	}
 
 	/** Lets the model decide which searches to run, and how many, before it answers. */
@@ -443,7 +402,8 @@ public class RagService {
 	}
 
 	/** One model call per document. Returns null if none of them contains transactions. */
-	private AnswerResponse exportTransactions(List<Document> documents, String model) {
+	/** One model call per document. Returns null if none of them contains transactions. */
+	private String exportTransactionsCsv(List<Document> documents, String model) {
 		TransactionExtractor extractor = new TransactionExtractor(this.chatClient);
 		TransactionCsv table = new TransactionCsv();
 		int found = 0;
@@ -452,7 +412,7 @@ public class RagService {
 				throw new CancellationException("Question cancelled");
 			}
 			String name = sourceName(document);
-			String text = document.getText();
+			String text = Objects.requireNonNullElse(document.getText(), "");
 			if (text.length() > MAX_DOCUMENT_CHARACTERS) {
 				table.addFailure(name, "file is too long to read in one pass, so it was skipped");
 				continue;
@@ -475,10 +435,7 @@ public class RagService {
 				LoggerFactory.getLogger(RagService.class).warn("Could not extract from {}", name, ex);
 			}
 		}
-		if (found == 0) {
-			return null;
-		}
-		return new AnswerResponse(table.csv(), toSources(documents), List.of());
+		return found == 0 ? null : table.csv();
 	}
 
 	private static List<Document> limit(List<Document> documents) {
