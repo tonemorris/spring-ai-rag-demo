@@ -4,12 +4,14 @@ import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CancellationException;
+import java.util.function.Consumer;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -126,6 +128,16 @@ public class RagService {
 	}
 
 	public AnswerResponse answer(String question, boolean webAccess, String model, List<String> attachments) {
+		return answer(question, webAccess, model, attachments, token -> {
+		});
+	}
+
+	/**
+	 * Same as above, but hands each piece of generated text to onToken as soon as the model produces it.
+	 * The returned response holds the complete, final answer.
+	 */
+	public AnswerResponse answer(String question, boolean webAccess, String model, List<String> attachments,
+			Consumer<String> onToken) {
 		if (!StringUtils.hasText(question)) {
 			throw new IllegalArgumentException("question must not be blank");
 		}
@@ -197,15 +209,27 @@ public class RagService {
 			throw new CancellationException("Question cancelled");
 		}
 
-		List<ChatResponse> chunks = request.stream().chatResponse().collectList().block();
-		if (chunks == null || chunks.isEmpty()) {
+		StringBuilder generated = new StringBuilder();
+		int chunkCount = 0;
+		// Consumed on this thread, so cancelling (interrupt) or a failed write also stops the model stream.
+		try (Stream<ChatResponse> chunks = request.stream().chatResponse().toStream(1)) {
+			for (Iterator<ChatResponse> iterator = chunks.iterator(); iterator.hasNext();) {
+				ChatResponse chunk = iterator.next();
+				chunkCount++;
+				if (chunk.getResult() == null) {
+					continue;
+				}
+				String token = Objects.requireNonNullElse(chunk.getResult().getOutput().getText(), "");
+				if (!token.isEmpty()) {
+					generated.append(token);
+					onToken.accept(token);
+				}
+			}
+		}
+		if (chunkCount == 0) {
 			throw new IllegalStateException("The chat model returned an empty response");
 		}
-
-		String answer = chunks.stream()
-				.filter(chunk -> chunk.getResult() != null)
-				.map(chunk -> Objects.requireNonNullElse(chunk.getResult().getOutput().getText(), ""))
-				.collect(Collectors.joining());
+		String answer = generated.toString();
 
 		List<Source> sources = new ArrayList<>(toSources(Stream.concat(local.stream(), tools.collectedDocuments().stream())
 				.distinct()

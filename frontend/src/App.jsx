@@ -228,6 +228,30 @@ function initialWebAccess() {
   return true
 }
 
+// Reads the newline-delimited JSON stream: calls onText with the text so far, returns the final response.
+async function readAnswerStream(body, onText) {
+  const reader = body.getReader()
+  const decoder = new TextDecoder()
+  let buffer = ''
+  let text = ''
+  for (;;) {
+    const { value, done } = await reader.read()
+    if (done) break
+    buffer += decoder.decode(value, { stream: true })
+    const lines = buffer.split('\n')
+    buffer = lines.pop() // keep the unfinished line for the next read
+    for (const line of lines) {
+      if (!line) continue
+      const event = JSON.parse(line)
+      if (event.type === 'error') throw new Error(event.message)
+      if (event.type === 'done') return event.response
+      text += event.text
+      onText(text)
+    }
+  }
+  throw new Error('The answer was cut off')
+}
+
 function createSessionId() {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
     return crypto.randomUUID()
@@ -239,6 +263,7 @@ export default function App() {
   const [sessionState, setSessionState] = useState(loadSessionState)
   const [question, setQuestion] = useState('')
   const [loading, setLoading] = useState(false)
+  const [streamingText, setStreamingText] = useState('')
   const [error, setError] = useState('')
   const [theme, setTheme] = useState(initialTheme)
   const [webAccess, setWebAccess] = useState(initialWebAccess)
@@ -331,6 +356,7 @@ export default function App() {
     if (!current) return
     requestRef.current = null
     current.abort()
+    setStreamingText('')
     fetch(`/api/rag/ask/${current.requestId}`, { method: 'DELETE' }).catch(() => {})
   }
 
@@ -390,11 +416,12 @@ export default function App() {
   function cancelQuestion() {
     const text = requestRef.current?.question
     const requestSessionId = activeSessionId
+    const partial = streamingText
     abortRequest()
     setLoading(false)
     // Put the question back so it can be edited or sent to another model.
     setQuestion((draft) => draft || text || '')
-    updateSessionMessages(requestSessionId, (prev) => [...prev, { role: 'assistant', text: 'Question cancelled.' }])
+    updateSessionMessages(requestSessionId, (prev) => [...prev, { role: 'assistant', text: partial ? `${partial}\n\n(Stopped)` : 'Question cancelled.' }])
   }
 
   useEffect(() => () => requestRef.current?.abort(), [])
@@ -409,8 +436,9 @@ export default function App() {
   }, [sidebarOpen])
 
   useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: 'smooth' })
-  }, [messages, loading])
+    // Smooth scrolling can't keep up with a new token every few milliseconds.
+    endRef.current?.scrollIntoView({ behavior: streamingText ? 'auto' : 'smooth' })
+  }, [messages, loading, streamingText])
 
   function saveName(e) {
     e.preventDefault()
@@ -443,20 +471,25 @@ export default function App() {
     setQuestion('')
     updateSessionMessages(requestSessionId, (prev) => [...prev, { role: 'user', text: trimmed }])
     setLoading(true)
+    setStreamingText('')
 
     try {
-      const response = await fetch('/api/rag/ask', {
+      const response = await fetch('/api/rag/ask/stream', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ question: trimmed, webAccess, model: model || null, requestId: controller.requestId, attachments: activeSession?.attachments || [] }),
         signal: controller.signal,
       })
 
-      const payload = await response.json().catch(() => null)
       if (!response.ok) {
+        const payload = await response.json().catch(() => null)
         const message = payload?.message || payload?.error || `Request failed (${response.status})`
         throw new Error(message)
       }
+
+      const payload = await readAnswerStream(response.body, (partial) => {
+        if (requestRef.current === controller) setStreamingText(partial)
+      })
 
       if (requestRef.current !== controller) return
       updateSessionMessages(requestSessionId, (prev) => [
@@ -477,6 +510,7 @@ export default function App() {
       if (requestRef.current === controller) {
         requestRef.current = null
         setLoading(false)
+        setStreamingText('')
       }
     }
   }
@@ -733,9 +767,11 @@ export default function App() {
           </article>
         ))}
         {loading && (
-          <article className="message assistant pending">
+          <article className={`message assistant${streamingText ? '' : ' pending'}`} aria-busy="true">
             <div className="role">Assistant</div>
-            <div className="typing" role="status">Thinking<span></span><span></span><span></span></div>
+            {streamingText
+              ? <p className="text">{streamingText}</p>
+              : <div className="typing" role="status">Thinking<span></span><span></span><span></span></div>}
           </article>
         )}
         <div ref={endRef} />
