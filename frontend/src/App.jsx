@@ -252,6 +252,36 @@ async function readAnswerStream(body, onText) {
   throw new Error('The answer was cut off')
 }
 
+// Reveals text at a steady pace, so a burst from the network doesn't land on screen all at once.
+function createTyper(show) {
+  let target = ''
+  let length = 0
+  let timer = null
+  let idle = []
+  function stop() {
+    clearInterval(timer)
+    timer = null
+    idle.forEach((resolve) => resolve())
+    idle = []
+  }
+  function tick() {
+    // Speeds up when far behind. Hidden tabs throttle timers, so show everything there.
+    const step = document.hidden ? target.length : Math.max(2, Math.ceil((target.length - length) / 60))
+    length = Math.min(target.length, length + step)
+    show(target.slice(0, length))
+    if (length === target.length) stop()
+  }
+  return {
+    push(text) {
+      target = text
+      if (!timer) timer = setInterval(tick, 30)
+    },
+    // Resolves once everything received is on screen.
+    done: () => (timer ? new Promise((resolve) => idle.push(resolve)) : Promise.resolve()),
+    stop,
+  }
+}
+
 function createSessionId() {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
     return crypto.randomUUID()
@@ -283,6 +313,7 @@ export default function App() {
   })
   const fileRef = useRef(null)
   const endRef = useRef(null)
+  const answerRef = useRef(null)
   const requestRef = useRef(null)
   const { sessions, activeSessionId } = sessionState
   const activeSession = sessions.find((session) => session.id === activeSessionId) || sessions[0]
@@ -356,6 +387,7 @@ export default function App() {
     if (!current) return
     requestRef.current = null
     current.abort()
+    current.typer?.stop()
     setStreamingText('')
     fetch(`/api/rag/ask/${current.requestId}`, { method: 'DELETE' }).catch(() => {})
   }
@@ -436,7 +468,9 @@ export default function App() {
   }, [sidebarOpen])
 
   useEffect(() => {
-    // Smooth scrolling can't keep up with a new token every few milliseconds.
+    // Follow an answer only until its first line reaches the top, so a long one can be read from the start.
+    const answering = messages[messages.length - 1]?.role === 'assistant' || streamingText
+    if (answering && answerRef.current?.getBoundingClientRect().top <= 0) return
     endRef.current?.scrollIntoView({ behavior: streamingText ? 'auto' : 'smooth' })
   }, [messages, loading, streamingText])
 
@@ -487,9 +521,11 @@ export default function App() {
         throw new Error(message)
       }
 
-      const payload = await readAnswerStream(response.body, (partial) => {
+      controller.typer = createTyper((partial) => {
         if (requestRef.current === controller) setStreamingText(partial)
       })
+      const payload = await readAnswerStream(response.body, controller.typer.push)
+      await controller.typer.done()
 
       if (requestRef.current !== controller) return
       updateSessionMessages(requestSessionId, (prev) => [
@@ -504,6 +540,7 @@ export default function App() {
         },
       ])
     } catch (err) {
+      controller.typer?.stop()
       if (requestRef.current !== controller || err?.name === 'AbortError') return
       setError(err instanceof Error ? err.message : 'Something went wrong')
     } finally {
@@ -692,7 +729,7 @@ export default function App() {
           </section>
         )}
         {messages.map((message, index) => (
-          <article key={index} className={`message ${message.role}`}>
+          <article key={index} ref={index === messages.length - 1 ? answerRef : null} className={`message ${message.role}`}>
             <div className="role">{message.role === 'user' ? 'You' : message.model ? `Assistant · ${message.model}` : 'Assistant'}</div>
             <p className="text">{message.text}</p>
             {message.role === 'assistant' && index === messages.length - 1 && (
@@ -767,7 +804,7 @@ export default function App() {
           </article>
         ))}
         {loading && (
-          <article className={`message assistant${streamingText ? '' : ' pending'}`} aria-busy="true">
+          <article ref={answerRef} className={`message assistant${streamingText ? '' : ' pending'}`} aria-busy="true">
             <div className="role">Assistant</div>
             {streamingText
               ? <p className="text">{streamingText}</p>
