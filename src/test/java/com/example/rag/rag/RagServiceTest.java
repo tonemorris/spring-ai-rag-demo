@@ -137,13 +137,41 @@ class RagServiceTest {
 		ChatClient.ChatClientRequestSpec spec = stubModel("ORD-1002 is paid.", tools ->
 				assertThat(tools.getOrdersByPaymentStatus("PAID")).contains("Order ID: ORD-1002"));
 
-		this.service.answer("Look up all orders with a given PAYMENT_STATUS of PAID.", false);
+		AnswerResponse result = this.service.answer("Look up all orders with a given PAYMENT_STATUS of PAID.", false);
 
 		verify(spec).tools(any(RagRequestTools.class));
+		verify(this.vectorStore, never()).similaritySearch(any(SearchRequest.class));
+		assertThat(result.sources()).isEmpty();
 		ArgumentCaptor<String> systemPrompt = ArgumentCaptor.forClass(String.class);
 		verify(spec).system(systemPrompt.capture());
 		assertThat(systemPrompt.getValue())
 				.contains("Never return SQL, PromQL, monitoring expressions, or tool code.");
+		ArgumentCaptor<String> userPrompt = ArgumentCaptor.forClass(String.class);
+		verify(spec).user(userPrompt.capture());
+		assertThat(userPrompt.getValue()).doesNotContain("Unrelated order documentation", "Local document context");
+	}
+
+	@Test
+	void currentStockPriceRunsWebResearchWithoutUsingLocalDocuments() {
+		when(this.webPipeline.research("what is wells fargo current stock price?"))
+				.thenReturn(new WebResearchPipeline.WebResearchResult(
+						"Live quote: Wells Fargo (WFC) is $70.00 as of 4:00 PM.",
+						List.of(new com.example.rag.web.WebSource("Wells Fargo quote",
+								"https://example.test/wfc", "WFC is $70.00 as of 4:00 PM."))));
+		when(this.vectorStore.similaritySearch(any(SearchRequest.class))).thenReturn(List.of(
+				Document.builder().text("Old stock price").metadata("source", "old-prices.pdf").build()));
+		ChatClient.ChatClientRequestSpec spec = stubModel("Wells Fargo is $70.00.", tools -> { });
+
+		AnswerResponse result = this.service.answer("what is wells fargo current stock price?", true);
+
+		verify(this.webPipeline).research("what is wells fargo current stock price?");
+		verify(this.vectorStore, never()).similaritySearch(any(SearchRequest.class));
+		assertThat(result.sources()).singleElement()
+				.satisfies(source -> assertThat(source.url()).isEqualTo("https://example.test/wfc"));
+		ArgumentCaptor<String> userPrompt = ArgumentCaptor.forClass(String.class);
+		verify(spec).user(userPrompt.capture());
+		assertThat(userPrompt.getValue()).contains("WFC is $70.00 as of 4:00 PM.")
+				.doesNotContain("Old stock price");
 	}
 
 	@Test

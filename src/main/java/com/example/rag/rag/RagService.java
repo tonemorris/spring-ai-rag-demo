@@ -89,6 +89,12 @@ public class RagService {
 	private static final Pattern ORDER_REQUEST = Pattern.compile("\\borders?\\b|\\bpayment[_\\s-]?status\\b",
 			Pattern.CASE_INSENSITIVE);
 
+	private static final Pattern LIVE_STOCK_PRICE_REQUEST = Pattern.compile(
+			"\\b(stock|stocks|share|shares|ticker|equity)\\b.{0,60}\\b(price|quote|value|worth)\\b"
+					+ "|\\b(price|quote)\\b.{0,60}\\b(stock|stocks|share|shares|ticker|equity)\\b"
+					+ "|\\b(current|currently|latest|live|real[- ]time)\\b.{0,40}\\b(stock|share|price|quote)\\b",
+			Pattern.CASE_INSENSITIVE);
+
 	private static final String SPREADSHEET_PROMPT = """
 			Build a CSV table from the document. Output CSV only, with no blank lines and no prose.
 			Wrap every value in double quotes. For an invoice or statement, use the header "Field","Value"
@@ -105,6 +111,11 @@ public class RagService {
 			field-by-field block verbatim. Respond in natural language; include other details only when the customer asks for them.
 			If no matching order is found, say so plainly.
 			Never invent order information.
+			""";
+
+	private static final String LIVE_STOCK_PRICE_PROMPT = """
+			This is a live stock-price question. Use the live web research results included with the question.
+			If those results do not contain a current quote, say that a current quote was unavailable; never guess or use model memory.
 			""";
 
 	private final ChatClient chatClient;
@@ -188,18 +199,25 @@ public class RagService {
 				? "Attached files: " + String.join(", ", attachments) + "\n\n" + question
 				: question;
 
-		// Search locally before asking the model: a small model may skip the search tool.
-		List<Document> local = attachedDocuments(attachments);
-		if (local.isEmpty()) {
+		boolean orderQuestion = ORDER_REQUEST.matcher(question).find();
+		boolean liveStockPriceQuestion = LIVE_STOCK_PRICE_REQUEST.matcher(question).find();
+		// Order answers must only use order data, not semantically similar document passages.
+		// Live stock quotes must come from the web pipeline, not stale local document passages.
+		List<Document> local = orderQuestion || liveStockPriceQuestion ? List.of() : attachedDocuments(attachments);
+		if (!orderQuestion && !liveStockPriceQuestion && local.isEmpty()) {
 			local = this.vectorStore.similaritySearch(SearchRequest.builder()
-				.query(question)
-				.topK(this.ragProperties.topK())
-				.similarityThreshold(this.ragProperties.similarityThreshold())
-				.build());
+					.query(question)
+					.topK(this.ragProperties.topK())
+					.similarityThreshold(this.ragProperties.similarityThreshold())
+					.build());
 		}
 		local = limit(local);
-		boolean orderQuestion = ORDER_REQUEST.matcher(question).find();
-		boolean useTools = local.isEmpty() || NEEDS_TOOLS.matcher(question).find() || orderQuestion;
+		boolean useTools = local.isEmpty() || NEEDS_TOOLS.matcher(question).find()
+				|| orderQuestion || liveStockPriceQuestion;
+		if (liveStockPriceQuestion && webAllowed) {
+			String liveResearch = tools.researchWeb(question);
+			userPrompt = "Live web research results:\n" + liveResearch + "\n\nQuestion:\n" + userPrompt;
+		}
 		if (!local.isEmpty()) {
 			userPrompt = "Local document context:\n" + local.stream()
 				.map(document -> "[" + sourceName(document) + "]\n" + document.getText())
@@ -213,6 +231,9 @@ public class RagService {
 		}
 		if (orderQuestion) {
 			systemPrompt += "\n" + ORDER_PROMPT;
+		}
+		if (liveStockPriceQuestion) {
+			systemPrompt += "\n" + LIVE_STOCK_PRICE_PROMPT;
 		}
 		if (!webAllowed) {
 			systemPrompt += "\n" + OFFLINE_SYSTEM_PROMPT;
