@@ -43,6 +43,12 @@ class RagDemoApplicationTests {
 	void contextLoadsWithH2AndLocalVectorStore() throws Exception {
 		try (var connection = this.dataSource.getConnection()) {
 			assertThat(connection.getMetaData().getURL()).startsWith("jdbc:h2:");
+			try (var statement = connection.createStatement();
+				 var results = statement.executeQuery(
+						 "SELECT COUNT(*) FROM ORDERS WHERE ORDER_ID LIKE 'ORD-100_'")) {
+				assertThat(results.next()).isTrue();
+				assertThat(results.getInt(1)).isEqualTo(5);
+			}
 		}
 		assertThat(this.vectorStore).isInstanceOf(SimpleVectorStore.class);
 

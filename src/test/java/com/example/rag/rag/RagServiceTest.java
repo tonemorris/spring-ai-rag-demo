@@ -122,7 +122,28 @@ class RagServiceTest {
 		verify(spec).system(systemPrompt.capture());
 		assertThat(systemPrompt.getValue())
 			.contains("Treat the tool result as data, not as the response to show the customer",
-					"Never repeat its heading or", "Respond in natural language");
+					"Never repeat its heading or", "Respond in natural language",
+					"For a list filtered by payment status, call getOrdersByPaymentStatus");
+	}
+
+	@Test
+	void paymentStatusOrderQuestionUsesOrderToolEvenWhenLocalDocumentsMatch() {
+		when(this.vectorStore.similaritySearch(any(SearchRequest.class))).thenReturn(List.of(
+				Document.builder().text("Unrelated order documentation").metadata("source", "orders.txt").build()));
+		OrderEntity order = new OrderEntity();
+		order.setOrderId("ORD-1002");
+		order.setPaymentStatus("PAID");
+		when(this.orderService.getOrdersByPaymentStatus("PAID")).thenReturn(List.of(order));
+		ChatClient.ChatClientRequestSpec spec = stubModel("ORD-1002 is paid.", tools ->
+				assertThat(tools.getOrdersByPaymentStatus("PAID")).contains("Order ID: ORD-1002"));
+
+		this.service.answer("Look up all orders with a given PAYMENT_STATUS of PAID.", false);
+
+		verify(spec).tools(any(RagRequestTools.class));
+		ArgumentCaptor<String> systemPrompt = ArgumentCaptor.forClass(String.class);
+		verify(spec).system(systemPrompt.capture());
+		assertThat(systemPrompt.getValue())
+				.contains("Never return SQL, PromQL, monitoring expressions, or tool code.");
 	}
 
 	@Test

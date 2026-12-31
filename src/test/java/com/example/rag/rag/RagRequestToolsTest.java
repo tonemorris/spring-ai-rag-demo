@@ -45,17 +45,31 @@ class RagRequestToolsTest {
 		order.setExpectedDelivery(LocalDate.of(2026, 12, 31));
 		order.setTotalAmount(new BigDecimal("129.99"));
 		order.setPaymentStatus("Paid");
+		OrderEntity secondOrder = new OrderEntity();
+		secondOrder.setOrderId("ORD-456");
+		secondOrder.setStatus("Shipped");
+		secondOrder.setPaymentStatus("Paid");
 		when(orderService.getOrderStatus("ORD-123")).thenReturn(order);
+		when(orderService.getOrdersByPaymentStatus("PAID")).thenReturn(List.of(order, secondOrder));
+		when(orderService.getOrdersByPaymentStatus("UNKNOWN")).thenReturn(List.of());
 		when(orderService.cancelOrder("ORD-123")).thenReturn(order);
 		RagRequestTools tools = tools(orderService);
 
 		String status = tools.getOrderStatus("ORD-123");
+		String orders = tools.getOrdersByPaymentStatus("PAID");
+		String noOrders = tools.getOrdersByPaymentStatus("UNKNOWN");
 		String cancelled = tools.cancelOrder("ORD-123");
 
 		assertThat(status).startsWith("Order status").contains("Order ID: ORD-123", "Status: Processing",
 				"Expected delivery: 2026-12-31", "Total amount: 129.99").doesNotContain("{", "}");
+		assertThat(orders).startsWith("Orders found: 2").contains("Order ID: ORD-123", "Order ID: ORD-456",
+				"Payment status: Paid", "Status: Processing", "Status: Shipped")
+				.doesNotContain("{", "}");
+		assertThat(noOrders).isEqualTo("No orders found with payment status: UNKNOWN");
 		assertThat(cancelled).startsWith("Order cancelled").contains("Order ID: ORD-123", "Status: Processing")
 				.doesNotContain("{", "}");
+		assertThat(RagRequestTools.class.getMethod("getOrdersByPaymentStatus", String.class)
+				.getAnnotation(Tool.class).returnDirect()).isFalse();
 		assertThat(RagRequestTools.class.getMethod("getOrderStatus", String.class)
 				.getAnnotation(Tool.class).returnDirect()).isFalse();
 		assertThat(RagRequestTools.class.getMethod("cancelOrder", String.class)

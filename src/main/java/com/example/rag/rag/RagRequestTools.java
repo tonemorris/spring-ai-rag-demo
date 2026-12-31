@@ -258,6 +258,20 @@ public final class RagRequestTools {
         return orderDetails("Order status", order);
     }
 
+    @Tool(description = "Look up all orders with the given payment status and return their details.")
+    public String getOrdersByPaymentStatus(
+            @ToolParam(description = "Payment status to match, such as PAID, PENDING, or REFUNDED") String paymentStatus) {
+        List<OrderEntity> orders = this.orderService.getOrdersByPaymentStatus(paymentStatus);
+        this.orderToolUsed.set(true);
+        if (orders.isEmpty()) {
+            return "No orders found with payment status: " + paymentStatus;
+        }
+        return "Orders found: " + orders.size() + "\n\n"
+                + orders.stream()
+                        .map(order -> orderDetails("Order", order))
+                        .collect(Collectors.joining("\n\n"));
+    }
+
     @Tool(description = "Cancel an order and use the returned order details to explain the result to the customer in natural language.")
     public String cancelOrder(String orderId) {
         OrderEntity order = this.orderService.cancelOrder(orderId);

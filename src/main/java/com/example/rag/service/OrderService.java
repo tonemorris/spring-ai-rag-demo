@@ -5,6 +5,8 @@ import com.example.rag.model.OrderEntity;
 import com.example.rag.repository.OrderRepository;
 import org.springframework.stereotype.Service;
 
+import java.util.List;
+
 @Service
 public class OrderService {
 
@@ -22,6 +24,10 @@ public class OrderService {
                                 "Order not found: " + orderId
                         )
                 );
+    }
+
+    public List<OrderEntity> getOrdersByPaymentStatus(String paymentStatus) {
+        return orderRepository.findAllByPaymentStatusIgnoreCase(paymentStatus);
     }
 
     public OrderEntity cancelOrder(String orderId) {

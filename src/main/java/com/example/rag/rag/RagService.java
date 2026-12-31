@@ -82,8 +82,11 @@ public class RagService {
 
 	private static final int MAX_DOCUMENT_CHARACTERS = 20_000;
 
-	/** Requests that need a tool even when local passages match: a linked page or a spreadsheet. */
+	/** Requests that need a tool even when local passages match. */
 	private static final Pattern NEEDS_TOOLS = Pattern.compile("https?://|\\b(spreadsheet|excel|xlsx|csv)\\b",
+			Pattern.CASE_INSENSITIVE);
+
+	private static final Pattern ORDER_REQUEST = Pattern.compile("\\borders?\\b|\\bpayment[_\\s-]?status\\b",
 			Pattern.CASE_INSENSITIVE);
 
 	private static final String SPREADSHEET_PROMPT = """
@@ -94,10 +97,13 @@ public class RagService {
 			""";
 
 	private static final String ORDER_PROMPT = """
-			When a customer asks about an order, use the order tools to get the real information before answering.
+			For every order question, call the relevant order tool before answering; do not answer from memory or local documents.
+			For a list filtered by payment status, call getOrdersByPaymentStatus with the requested status. For one order's status, call getOrderStatus with its order ID.
+			Base the answer only on the returned order data. Never return SQL, PromQL, monitoring expressions, or tool code.
+			For list requests, summarize the matching orders clearly and include the relevant order IDs.
 			Treat the tool result as data, not as the response to show the customer. Never repeat its heading or
-			field-by-field block verbatim. Respond in natural language with the order status and expected delivery;
-			include other details only when the customer asks for them. If the order is not found, say so plainly.
+			field-by-field block verbatim. Respond in natural language; include other details only when the customer asks for them.
+			If no matching order is found, say so plainly.
 			Never invent order information.
 			""";
 
@@ -192,7 +198,8 @@ public class RagService {
 				.build());
 		}
 		local = limit(local);
-		boolean useTools = local.isEmpty() || NEEDS_TOOLS.matcher(question).find();
+		boolean orderQuestion = ORDER_REQUEST.matcher(question).find();
+		boolean useTools = local.isEmpty() || NEEDS_TOOLS.matcher(question).find() || orderQuestion;
 		if (!local.isEmpty()) {
 			userPrompt = "Local document context:\n" + local.stream()
 				.map(document -> "[" + sourceName(document) + "]\n" + document.getText())
@@ -203,6 +210,8 @@ public class RagService {
 		String systemPrompt = RAG_SYSTEM_PROMPT;
 		if (useTools) {
 			systemPrompt += "\n" + AGENT_SYSTEM_PROMPT;
+		}
+		if (orderQuestion) {
 			systemPrompt += "\n" + ORDER_PROMPT;
 		}
 		if (!webAllowed) {
