@@ -300,6 +300,9 @@ export default function App() {
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [models, setModels] = useState([])
   const [model, setModel] = useState(initialModel)
+  const [modelsLoading, setModelsLoading] = useState(true)
+  const [modelsError, setModelsError] = useState(false)
+  const [modelsRetry, setModelsRetry] = useState(0)
   const [copiedIndex, setCopiedIndex] = useState(null)
   const [uploadStatus, setUploadStatus] = useState('')
   const [uploading, setUploading] = useState(false)
@@ -362,16 +365,28 @@ export default function App() {
   }, [webAccess])
 
   useEffect(() => {
-    fetch('/api/rag/models')
-      .then((response) => (response.ok ? response.json() : Promise.reject(new Error())))
+    const controller = new AbortController()
+    setModelsLoading(true)
+    setModelsError(false)
+    fetch('/api/rag/models', { signal: controller.signal })
+      .then((response) => (response.ok ? response.json() : Promise.reject(new Error('Model list unavailable'))))
       .then(({ defaultModel, models: names }) => {
-        setModels(names)
+        const availableModels = Array.isArray(names) ? names : []
+        setModels(availableModels)
         // Keep the saved choice only if that model is still installed.
         setModel((saved) =>
-          names.includes(saved) ? saved : names.find((n) => n === defaultModel || n === `${defaultModel}:latest`) || '')
+          availableModels.includes(saved)
+            ? saved
+            : availableModels.find((name) => name === defaultModel || name === `${defaultModel}:latest`) || '')
       })
-      .catch(() => setModel(''))
-  }, [])
+      .catch((cause) => {
+        if (cause.name !== 'AbortError') setModelsError(true)
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setModelsLoading(false)
+      })
+    return () => controller.abort()
+  }, [modelsRetry])
 
   useEffect(() => {
     try {
@@ -870,20 +885,33 @@ export default function App() {
             >
               {webAccess ? '🌐 Web on' : '🌐 Web off'}
             </button>
-            {models.length > 0 && (
-              <label className="model-control">
-                Model
-                <select
+            <label className="model-control">
+              Model
+              <select
+                className="header-button"
+                aria-label="Chat model"
+                value={model}
+                onChange={(event) => setModel(event.target.value)}
+              >
+                <option value="">Server default</option>
+                {model && !models.includes(model) && <option value={model}>{model} (saved)</option>}
+                {models.map((name) => <option key={name} value={name}>{name}</option>)}
+                {!modelsLoading && models.length === 0 && !model && (
+                  <option value="" disabled>No chat models found</option>
+                )}
+              </select>
+              {modelsError && (
+                <button
+                  type="button"
                   className="header-button"
-                  aria-label="Chat model"
-                  value={model}
-                  onChange={(event) => setModel(event.target.value)}
+                  onClick={() => setModelsRetry((attempt) => attempt + 1)}
+                  aria-label="Retry loading chat models"
+                  title="Could not load available models. Retry."
                 >
-                  {!model && <option value="">Server default</option>}
-                  {models.map((name) => <option key={name} value={name}>{name}</option>)}
-                </select>
-              </label>
-            )}
+                  Retry
+                </button>
+              )}
+            </label>
           {loading ? (
             <button key="stop" className="send" type="button" onClick={cancelQuestion}>Stop</button>
           ) : (
