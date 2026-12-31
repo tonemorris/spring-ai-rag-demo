@@ -94,12 +94,11 @@ public class RagService {
 			""";
 
 	private static final String ORDER_PROMPT = """
-			When a customer asks about an order,
-            use the available tools to get the real order information.
-            if the order is not found, respond with "Order not found" and do not invent order status.
-
-            Do not invent order status.
-            Keep your response concise and helpful.		                                                                                                                                                                                                         ""\")
+			When a customer asks about an order, use the order tools to get the real information before answering.
+			Treat the tool result as data, not as the response to show the customer. Never repeat its heading or
+			field-by-field block verbatim. Respond in natural language with the order status and expected delivery;
+			include other details only when the customer asks for them. If the order is not found, say so plainly.
+			Never invent order information.
 			""";
 
 	private final ChatClient chatClient;
@@ -402,6 +401,7 @@ public class RagService {
 				return new Source(name, excerpt(document.getText()), document.getScore(), null, "document",
 						this.downloadService.downloadUrl(name));
 			})
+			.distinct()
 			.toList();
 	}
 

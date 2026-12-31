@@ -132,9 +132,18 @@ Start the backend:
 ./mvnw spring-boot:run
 ```
 
-### React chat frontend (optional)
+To build an executable JAR with the React UI bundled and run it on port 8080:
 
-A small React chat UI lives in `frontend/` and posts questions to `POST /api/rag/ask` (so you don't need Postman).
+```shell
+./mvnw clean package
+java -jar target/rag-demo-0.0.1-SNAPSHOT.jar
+```
+
+The build copies the frontend into the JAR; building alone does not start the server. Restart an already-running app after rebuilding to load the new JAR.
+
+### React chat frontend development server (optional)
+
+A small React chat UI lives in `frontend/` and is also bundled into the executable JAR. To run the Vite development server with hot reload instead, use:
 
 ```shell
 cd frontend

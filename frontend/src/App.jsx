@@ -870,15 +870,20 @@ export default function App() {
             >
               {webAccess ? '🌐 Web on' : '🌐 Web off'}
             </button>
-          {models.length > 0 && (
-            <label>
-              Model{' '}
-              <select className="header-button" value={model} onChange={(e) => setModel(e.target.value)}>
-                {!model && <option value="">Server default</option>}
-                {models.map((name) => <option key={name} value={name}>{name}</option>)}
-              </select>
-            </label>
-          )}
+            {models.length > 0 && (
+              <label className="model-control">
+                Model
+                <select
+                  className="header-button"
+                  aria-label="Chat model"
+                  value={model}
+                  onChange={(event) => setModel(event.target.value)}
+                >
+                  {!model && <option value="">Server default</option>}
+                  {models.map((name) => <option key={name} value={name}>{name}</option>)}
+                </select>
+              </label>
+            )}
           {loading ? (
             <button key="stop" className="send" type="button" onClick={cancelQuestion}>Stop</button>
           ) : (

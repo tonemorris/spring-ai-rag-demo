@@ -6,6 +6,7 @@ import static org.springframework.test.web.client.match.MockRestRequestMatchers.
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
@@ -33,8 +34,13 @@ class EspnScoreboardContentRetrieverTest {
 		assertThat(EspnScoreboardContentRetriever.detectLeague("What is RAG?")).isNull();
 		assertThat(EspnScoreboardContentRetriever.detectDate("NBA schedule for December 25, 2025"))
 				.isEqualTo(LocalDate.of(2025, 12, 25));
+		LocalDate today = LocalDate.now(ZoneId.of("America/New_York"));
+		LocalDate christmas = LocalDate.of(today.getYear(), 12, 25);
+		if (christmas.isBefore(today.minusDays(1))) {
+			christmas = christmas.plusYears(1);
+		}
 		assertThat(EspnScoreboardContentRetriever.detectDate("NBA schedule for Christmas Day"))
-				.isEqualTo(LocalDate.of(LocalDate.now(java.time.ZoneId.of("America/New_York")).getYear(), 12, 25));
+				.isEqualTo(christmas);
 	}
 
 	@Test

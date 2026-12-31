@@ -112,12 +112,17 @@ class RagServiceTest {
 		order.setOrderId("ORD-123");
 		order.setStatus("PROCESSING");
 		when(this.orderService.getOrderStatus("ORD-123")).thenReturn(order);
-		stubModel("Your order is processing.", tools ->
+		ChatClient.ChatClientRequestSpec spec = stubModel("Your order is processing.", tools ->
 				assertThat(tools.getOrderStatus("ORD-123")).contains("Status: PROCESSING"));
 
 		AnswerResponse result = this.service.answer("What is the status of order ORD-123?", false);
 
 		assertThat(result.answer()).isEqualTo("Your order is processing.");
+		ArgumentCaptor<String> systemPrompt = ArgumentCaptor.forClass(String.class);
+		verify(spec).system(systemPrompt.capture());
+		assertThat(systemPrompt.getValue())
+			.contains("Treat the tool result as data, not as the response to show the customer",
+					"Never repeat its heading or", "Respond in natural language");
 	}
 
 	@Test

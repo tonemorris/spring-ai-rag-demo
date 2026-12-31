@@ -251,14 +251,14 @@ public final class RagRequestTools {
                 .collect(Collectors.joining("\n\n"));
     }
 
-    @Tool(description = "Get the current status and delivery information for an order")
+    @Tool(description = "Look up real order details so you can answer the customer's order-status question in natural language.")
     public String getOrderStatus(String orderId) {
         OrderEntity order = this.orderService.getOrderStatus(orderId);
         this.orderToolUsed.set(true);
         return orderDetails("Order status", order);
     }
 
-    @Tool(description = "Cancel an order")
+    @Tool(description = "Cancel an order and use the returned order details to explain the result to the customer in natural language.")
     public String cancelOrder(String orderId) {
         OrderEntity order = this.orderService.cancelOrder(orderId);
         this.orderToolUsed.set(true);
