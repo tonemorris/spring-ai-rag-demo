@@ -30,6 +30,7 @@
 		<java.version>17</java.version>
 		<spring-ai.version>2.1.1</spring-ai.version>
 		<langchain4j.version>1.25.0</langchain4j.version>
+		<langchain4j-spring.version>1.25.0-beta35</langchain4j-spring.version>
 	</properties>
 	<dependencies>
 		<dependency>
@@ -70,7 +71,24 @@
 			<artifactId>langchain4j</artifactId>
 			<version>${langchain4j.version}</version>
 		</dependency>
-
+		<dependency>
+			<groupId>dev.langchain4j</groupId>
+			<artifactId>langchain4j-spring-boot4-starter</artifactId>
+			<version>${langchain4j-spring.version}</version>
+		</dependency>
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-data-jpa</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>com.h2database</groupId>
+			<artifactId>h2</artifactId>
+			<scope>runtime</scope>
+		</dependency>
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-h2console</artifactId>
+		</dependency>
 		<dependency>
 			<groupId>org.postgresql</groupId>
 			<artifactId>postgresql</artifactId>

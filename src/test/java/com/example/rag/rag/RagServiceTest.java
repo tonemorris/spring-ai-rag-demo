@@ -29,6 +29,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import com.example.rag.api.AnswerResponse;
 import com.example.rag.config.RagProperties;
 import com.example.rag.document.DocumentDownloadService;
+import com.example.rag.service.OrderService;
 import com.example.rag.web.WebResearchPipeline;
 import com.example.rag.web.WebSearchProperties;
 
@@ -45,6 +46,8 @@ class RagServiceTest {
 
 	private final WebResearchPipeline webPipeline = mock(WebResearchPipeline.class);
 
+	private final OrderService orderService = mock(OrderService.class);
+
 	@TempDir
 	Path uploadDir;
 
@@ -55,7 +58,7 @@ class RagServiceTest {
 		when(this.webPipelineProvider.getIfAvailable()).thenReturn(this.webPipeline);
 		this.service = new RagService(this.chatClient, this.vectorStore, this.webPipelineProvider, this.webProperties,
 				new RagProperties(4, 0.3, null, null, null, 600, 100, false),
-				new DocumentDownloadService(this.uploadDir));
+				new DocumentDownloadService(this.uploadDir), this.orderService);
 	}
 
 	private ChatClient.ChatClientRequestSpec stubModel(String reply, java.util.function.Consumer<RagRequestTools> calls) {

@@ -5,12 +5,13 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
-import java.util.Set;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
+import com.example.rag.model.OrderEntity;
+import com.example.rag.service.OrderService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.document.Document;
@@ -57,10 +58,9 @@ public final class RagRequestTools {
 
     private final AtomicInteger toolCalls = new AtomicInteger();
 
-
     private final String traceId = java.util.UUID.randomUUID().toString().substring(0, 8);
 
-
+    private final OrderService orderService;
     public RagRequestTools(
             Function<String, List<Document>> vectorSearch,
             WebResearchPipeline webPipeline,
@@ -68,7 +68,7 @@ public final class RagRequestTools {
             List<String> attachments,
             Function<List<String>, List<Document>> attachmentLoader,
             Function<List<String>, List<Document>> wholeDocumentFinder,
-            Function<List<Document>, String> transactionCsvExporter) {
+            Function<List<Document>, String> transactionCsvExporter, OrderService orderService) {
         this.vectorSearch = vectorSearch;
         this.webPipeline = webPipeline;
         this.webAllowed = webAllowed;
@@ -76,6 +76,7 @@ public final class RagRequestTools {
         this.attachmentLoader = attachmentLoader;
         this.wholeDocumentFinder = wholeDocumentFinder;
         this.transactionCsvExporter = transactionCsvExporter;
+        this.orderService = orderService;
     }
 
     @Tool(description = "Search uploaded local documents using semantic similarity. Call this before searching the web.")
@@ -247,6 +248,18 @@ public final class RagRequestTools {
                 .collect(Collectors.joining("\n\n"));
     }
 
+    @Tool(description = "Get the current status and delivery information for an order",
+            returnDirect = true)
+    public OrderEntity getOrderStatus(String orderId) {
+        System.out.println("TOOL CALLED -> getOrderStatus(" + orderId + ")");
+        return orderService.getOrderStatus(orderId);
+    }
+
+    @Tool(description = "Cancel an order", returnDirect = true)
+    public OrderEntity cancelOrder(String orderId) {
+        System.out.println("TOOL CALLED -> cancelOrder(" + orderId + ")");
+        return orderService.cancelOrder(orderId);
+    }
     private boolean overBudget() {
         if (this.toolCalls.incrementAndGet() <= MAX_TOOL_CALLS) {
             return false;

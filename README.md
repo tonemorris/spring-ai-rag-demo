@@ -1,6 +1,6 @@
 # AskMorris AI Assistant: Spring AI RAG Demo
 
-A small Spring Boot application showing **hybrid RAG** with Spring AI and a local Ollama LLM. The app embeds text documents into a PostgreSQL `pgvector` store and uses a **LangChain4j RAG pipeline** to orchestrate internet research (query → web search → automatic page fetch → content injection). Neither the user nor the model ever has to supply a web address: URLs are discovered from search results inside the pipeline.
+A small Spring Boot application showing **hybrid RAG** with Spring AI and a local Ollama LLM. By default, the app stores relational data in H2 and embeddings in an in-memory vector store; PostgreSQL `pgvector` is available for persistent vector storage. It also uses a **LangChain4j RAG pipeline** to orchestrate internet research (query → web search → automatic page fetch → content injection). Neither the user nor the model ever has to supply a web address: URLs are discovered from search results inside the pipeline.
 
 ## Features
 
@@ -19,17 +19,17 @@ A small Spring Boot application showing **hybrid RAG** with Spring AI and a loca
 - Spring AI 2.1.1 (`VectorStore` retrieval and `ChatClient` chat)
 - LangChain4j 1.25.0 (`DefaultRetrievalAugmentor`, `WebSearchEngine`, `ContentRetriever` for the web pipeline)
 - Ollama chat and embedding models (local)
-- PostgreSQL + `pgvector` via Spring AI's `PgVectorStore`
+- H2 for local relational data; optional PostgreSQL + `pgvector` via Spring AI's `PgVectorStore`
 - Java `RestClient` + jsoup for outbound web search/page fetching (no MCP server required)
 
 ## How it works
 
-1. At startup, `DocumentSeeder` reads files from `src/main/resources/documents`, splits them into chunks with Spring AI's `TokenTextSplitter`, embeds each chunk with the configured embedding model, and writes them to `PgVectorStore` (backed by PostgreSQL). Plain text files (`*.txt`) are loaded as whole documents, small PDFs (`*.pdf`) are read with Spring AI's `PagePdfDocumentReader` (one document per page), and small Excel workbooks (`*.xlsx`) are read with Spring AI's `TikaDocumentReader`. Every chunk stores its source metadata plus `parent_document_id`, `chunk_index`, and `total_chunks`. Deterministic UUID IDs (based on parent + chunk index) and cleanup of previously seeded IDs keep restarts idempotent.
-2. For each `POST /api/rag/ask`, `RagService` searches pgvector using only the original question and the configured top-K and similarity threshold.
+1. At startup, `DocumentSeeder` reads files from `src/main/resources/documents`, splits them into chunks with Spring AI's `TokenTextSplitter`, embeds each chunk with the configured embedding model, and writes them to the selected vector store. The default `SimpleVectorStore` keeps vectors in memory; choose PostgreSQL + `pgvector` for persistence across restarts. Plain text files (`*.txt`) are loaded as whole documents, small PDFs (`*.pdf`) are read with Spring AI's `PagePdfDocumentReader` (one document per page), and small Excel workbooks (`*.xlsx`) are read with Spring AI's `TikaDocumentReader`. Every chunk stores its source metadata plus `parent_document_id`, `chunk_index`, and `total_chunks`. Deterministic UUID IDs (based on parent + chunk index) and cleanup of previously seeded IDs keep restarts idempotent.
+2. For each `POST /api/rag/ask`, `RagService` searches the selected vector store using only the original question and the configured top-K and similarity threshold.
 3. If local documents match, they are sent to the Spring AI `ChatClient` as context and web search is skipped. If there are no local matches and web access is enabled, the LangChain4j `WebResearchPipeline` searches the web, fetches the top result pages, and adds their content to the question. No URL is requested from the user or the model. With web access disabled, only local retrieval is used.
 4. The endpoint returns the generated answer along with the excerpts and sources used from local documents or web research.
 
-`POST /api/rag/documents` adds a document to the vector store at runtime. Because documents are stored in PostgreSQL, both seeded and runtime-added documents persist across application restarts.
+`POST /api/rag/documents` adds a document to the vector store at runtime. The default in-memory vector store is reset on restart; PostgreSQL + `pgvector` persists seeded and runtime-added documents.
 
 > Web safety: `WebPageFetcher` only allows public `http(s)` URLs, rejects loopback/private/link-local addresses, caps page size, and re-validates every redirect (max 3). URLs come only from search results. If a search provider fails or rate-limits, the pipeline returns an empty result instead of failing the request, so local vector context still works.
 
@@ -44,7 +44,7 @@ ollama pull nomic-embed-text
 
 The app expects Ollama at `http://localhost:11434` by default.
 
-2. Run PostgreSQL with the `pgvector` extension. The easiest local option is the included Docker Compose config (or the equivalent `docker run` command):
+2. H2 is used by default for local relational data, with the console available at `/h2-console`. To use persistent PostgreSQL vector storage instead, run PostgreSQL with the `pgvector` extension. The easiest option is the included Docker Compose config (or the equivalent `docker run` command):
 
 ```shell
 docker compose up -d
@@ -63,7 +63,7 @@ docker run --name rag-pgvector \
 ```
 </details>
 
-The app is configured to initialize the vector store schema automatically (`spring.ai.vectorstore.pgvector.initialize-schema=true`).
+When using PostgreSQL, set `RAG_VECTOR_STORE=pgvector` and configure `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, and `SPRING_DATASOURCE_PASSWORD`. The app initializes the pgvector schema automatically by default.
 
 ## Configuration
 
@@ -74,6 +74,8 @@ export OLLAMA_BASE_URL=http://localhost:11434
 export OLLAMA_CHAT_MODEL=llama3.2
 export OLLAMA_EMBEDDING_MODEL=nomic-embed-text
 
+# Optional PostgreSQL + pgvector configuration
+export RAG_VECTOR_STORE=pgvector
 export SPRING_DATASOURCE_URL=jdbc:postgresql://localhost:5432/ragdb
 export SPRING_DATASOURCE_USERNAME=postgres
 export SPRING_DATASOURCE_PASSWORD=postgres
@@ -86,9 +88,11 @@ Key environment variables:
 | `OLLAMA_BASE_URL` | `http://localhost:11434` | Base URL of the local Ollama server |
 | `OLLAMA_CHAT_MODEL` | `llama3.2` | Ollama chat model used to generate answers |
 | `OLLAMA_EMBEDDING_MODEL` | `nomic-embed-text` | Ollama model used to embed documents and questions |
-| `SPRING_DATASOURCE_URL` | `jdbc:postgresql://localhost:5432/ragdb` | PostgreSQL JDBC URL |
-| `SPRING_DATASOURCE_USERNAME` | `postgres` | Database user |
-| `SPRING_DATASOURCE_PASSWORD` | `postgres` | Database password |
+| `RAG_VECTOR_STORE` | `memory` | Vector store: `memory` (local default) or `pgvector` |
+| `SPRING_DATASOURCE_URL` | `jdbc:h2:file:./data/ragdb` | JDBC URL; use a PostgreSQL URL when selecting `pgvector` |
+| `SPRING_DATASOURCE_USERNAME` | `sa` | Database user |
+| `SPRING_DATASOURCE_PASSWORD` | empty | Database password |
+| `SPRING_H2_CONSOLE_ENABLED` | `true` | Enable the H2 console at `/h2-console` |
 | `PGVECTOR_INITIALIZE_SCHEMA` | `true` | Create the pgvector table/schema on startup if needed |
 | `PGVECTOR_SCHEMA` | `public` | Schema for the vector table |
 | `PGVECTOR_TABLE` | `vector_store` | Vector table name |

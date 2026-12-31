@@ -16,6 +16,7 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+import com.example.rag.service.OrderService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.client.ChatClient;
@@ -92,6 +93,15 @@ public class RagService {
 			Copy labels and values exactly as written. Leave out anything the document does not state.
 			""";
 
+	private static final String ORDER_PROMPT = """
+			When a customer asks about an order,
+            use the available tools to get the real order information.
+            if the order is not found, respond with "Order not found" and do not invent order status.
+
+            Do not invent order status.
+            Keep your response concise and helpful.		                                                                                                                                                                                                         ""\")
+			""";
+
 	private final ChatClient chatClient;
 
 	private final VectorStore vectorStore;
@@ -104,16 +114,19 @@ public class RagService {
 
 	private final DocumentDownloadService downloadService;
 
+	private final OrderService orderService;
+
 	public RagService(ChatClient chatClient, VectorStore vectorStore,
-			ObjectProvider<WebResearchPipeline> webPipelineProvider, WebSearchProperties webProperties,
-			RagProperties ragProperties, DocumentDownloadService downloadService) {
+                      ObjectProvider<WebResearchPipeline> webPipelineProvider, WebSearchProperties webProperties,
+                      RagProperties ragProperties, DocumentDownloadService downloadService, OrderService orderService) {
 		this.chatClient = chatClient;
 		this.vectorStore = vectorStore;
 		this.webPipelineProvider = webPipelineProvider;
 		this.webProperties = webProperties;
 		this.ragProperties = ragProperties;
 		this.downloadService = downloadService;
-	}
+		this.orderService = orderService;
+    }
 
 	public AnswerResponse answer(String question) {
 		return answer(question, true, null);
@@ -163,7 +176,8 @@ public class RagService {
 				attachments,
 				this::attachedDocuments,
 				words -> wholeDocuments(words, List.of()),
-				docs -> toCsv(docs, model));
+				docs -> toCsv(docs, model),
+				this.orderService);
 
 		String userPrompt = (attachments != null && !attachments.isEmpty())
 				? "Attached files: " + String.join(", ", attachments) + "\n\n" + question
@@ -190,6 +204,7 @@ public class RagService {
 		String systemPrompt = RAG_SYSTEM_PROMPT;
 		if (useTools) {
 			systemPrompt += "\n" + AGENT_SYSTEM_PROMPT;
+			systemPrompt += "\n" + ORDER_PROMPT;
 		}
 		if (!webAllowed) {
 			systemPrompt += "\n" + OFFLINE_SYSTEM_PROMPT;
