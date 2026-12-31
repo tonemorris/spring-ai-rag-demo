@@ -29,6 +29,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import com.example.rag.api.AnswerResponse;
 import com.example.rag.config.RagProperties;
 import com.example.rag.document.DocumentDownloadService;
+import com.example.rag.model.OrderEntity;
 import com.example.rag.service.OrderService;
 import com.example.rag.web.WebResearchPipeline;
 import com.example.rag.web.WebSearchProperties;
@@ -102,6 +103,21 @@ class RagServiceTest {
 
 		assertThat(result.answer()).isEqualTo("(From model knowledge, not your documents or the web)\n\nFrom memory");
 		assertThat(result.sources()).isEmpty();
+	}
+
+	@Test
+	void orderToolAnswerIsReturnedAsTheModelResponse() {
+		when(this.vectorStore.similaritySearch(any(SearchRequest.class))).thenReturn(List.of());
+		OrderEntity order = new OrderEntity();
+		order.setOrderId("ORD-123");
+		order.setStatus("PROCESSING");
+		when(this.orderService.getOrderStatus("ORD-123")).thenReturn(order);
+		stubModel("Your order is processing.", tools ->
+				assertThat(tools.getOrderStatus("ORD-123")).contains("Status: PROCESSING"));
+
+		AnswerResponse result = this.service.answer("What is the status of order ORD-123?", false);
+
+		assertThat(result.answer()).isEqualTo("Your order is processing.");
 	}
 
 	@Test

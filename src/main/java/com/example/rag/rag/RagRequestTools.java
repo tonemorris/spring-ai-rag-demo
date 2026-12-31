@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.concurrent.CancellationException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -57,6 +58,8 @@ public final class RagRequestTools {
     private final AtomicInteger pagesRead = new AtomicInteger();
 
     private final AtomicInteger toolCalls = new AtomicInteger();
+
+    private final AtomicBoolean orderToolUsed = new AtomicBoolean();
 
     private final String traceId = java.util.UUID.randomUUID().toString().substring(0, 8);
 
@@ -248,18 +251,24 @@ public final class RagRequestTools {
                 .collect(Collectors.joining("\n\n"));
     }
 
-    @Tool(description = "Get the current status and delivery information for an order",
-            returnDirect = true)
-    public OrderEntity getOrderStatus(String orderId) {
-        System.out.println("TOOL CALLED -> getOrderStatus(" + orderId + ")");
-        return orderService.getOrderStatus(orderId);
+    @Tool(description = "Get the current status and delivery information for an order")
+    public String getOrderStatus(String orderId) {
+        OrderEntity order = this.orderService.getOrderStatus(orderId);
+        this.orderToolUsed.set(true);
+        return orderDetails("Order status", order);
     }
 
-    @Tool(description = "Cancel an order", returnDirect = true)
-    public OrderEntity cancelOrder(String orderId) {
-        System.out.println("TOOL CALLED -> cancelOrder(" + orderId + ")");
-        return orderService.cancelOrder(orderId);
+    @Tool(description = "Cancel an order")
+    public String cancelOrder(String orderId) {
+        OrderEntity order = this.orderService.cancelOrder(orderId);
+        this.orderToolUsed.set(true);
+        return orderDetails("Order cancelled", order);
     }
+
+    public boolean orderToolUsed() {
+        return this.orderToolUsed.get();
+    }
+
     private boolean overBudget() {
         if (this.toolCalls.incrementAndGet() <= MAX_TOOL_CALLS) {
             return false;
@@ -293,6 +302,33 @@ public final class RagRequestTools {
     private static String sourceName(Document document) {
         Object source = document.getMetadata().get("source");
         return source == null ? String.valueOf(document.getId()) : String.valueOf(source);
+    }
+
+    private static String orderDetails(String heading, OrderEntity order) {
+        return """
+                %s
+                Order ID: %s
+                Customer: %s
+                Product: %s
+                Status: %s
+                Current location: %s
+                Expected delivery: %s
+                Total amount: %s
+                Payment status: %s
+                """.formatted(
+                heading,
+                display(order.getOrderId()),
+                display(order.getCustomerName()),
+                display(order.getProductName()),
+                display(order.getStatus()),
+                display(order.getCurrentLocation()),
+                display(order.getExpectedDelivery()),
+                display(order.getTotalAmount()),
+                display(order.getPaymentStatus())).strip();
+    }
+
+    private static String display(Object value) {
+        return Objects.toString(value, "Not available");
     }
 
     private static List<Document> limit(List<Document> documents) {

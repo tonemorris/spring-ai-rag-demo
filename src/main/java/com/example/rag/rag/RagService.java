@@ -255,7 +255,7 @@ public class RagService {
 				sources.add(new Source(webSource.name(), excerpt(webSource.excerpt()), null, webSource.url(), "web"));
 			}
 		}
-		if (sources.isEmpty()) {
+		if (sources.isEmpty() && !tools.orderToolUsed()) {
 			answer = "(From model knowledge, not your documents or the web)\n\n" + answer;
 		}
 		return new AnswerResponse(answer, sources, this.downloadService.downloadsForQuestion(question));
